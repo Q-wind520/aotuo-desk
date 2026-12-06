@@ -20,3 +20,16 @@ def test_memory_is_account_scoped(tmp_path):
     store.upsert_memory(conn, "qingline", "h1", "题目", '["A"]', True, a)
     assert store.find_memory(conn, "qingline", "h1", a) is not None
     assert store.find_memory(conn, "qingline", "h1", b) is None
+
+
+def test_account_name_required_and_unique(tmp_path):
+    import pytest
+
+    conn = db.connect(str(tmp_path / "a.db"))
+    store.init_schema(conn)
+    with pytest.raises(ValueError):
+        store.create_account(conn, "   ", "qingline")
+    store.create_account(conn, "示例用户", "qingline")
+    with pytest.raises(ValueError):
+        store.create_account(conn, " 示例用户 ", "qingline")
+    store.create_account(conn, "示例用户", "yuketang")

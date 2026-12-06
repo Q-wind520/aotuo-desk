@@ -67,6 +67,15 @@ def init_schema(conn) -> None:
 
 
 def create_account(conn, name: str, platform: str) -> str:
+    name = (name or "").strip()
+    if not name:
+        raise ValueError("account name required")
+    existing = conn.execute(
+        "SELECT id FROM accounts WHERE platform = ? AND lower(name) = lower(?)",
+        (platform, name),
+    ).fetchone()
+    if existing is not None:
+        raise ValueError("account already exists")
     account_id = str(uuid.uuid4())
     conn.execute(
         "INSERT INTO accounts(id, name, platform, created_at) VALUES(?,?,?,?)",

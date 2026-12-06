@@ -59,6 +59,21 @@
       <line x1="3" y1="12" x2="21" y2="12" />
       <path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18" />
     </template>
+    <template v-else-if="name === 'arrow-left'">
+      <line x1="19" y1="12" x2="5" y2="12" />
+      <polyline points="12 19 5 12 12 5" />
+    </template>
+    <template v-else-if="name === 'arrow-right'">
+      <line x1="5" y1="12" x2="19" y2="12" />
+      <polyline points="12 5 19 12 12 19" />
+    </template>
+    <template v-else-if="name === 'reload'">
+      <path d="M20 11a8 8 0 1 0-2.3 5.7" />
+      <polyline points="20 4 20 11 13 11" />
+    </template>
+    <template v-else-if="name === 'minus'">
+      <line x1="5" y1="12" x2="19" y2="12" />
+    </template>
     <template v-else-if="name === 'link'">
       <path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1" />
       <path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" />

@@ -5,7 +5,7 @@
         <div class="section">
           <div class="section-title">平台</div>
           <div
-            v-for="platform in PLATFORMS"
+            v-for="platform in allPlatforms"
             :key="platform.id"
             class="row"
             :class="{ active: selectedPlatform === platform.id, muted: !platform.supported }"
@@ -13,7 +13,10 @@
           >
             <Icon :name="platformIcon(platform.id)" :size="15" class="row-icon" />
             <span class="row-name">{{ platform.name }}</span>
-            <span class="row-sub">{{ platform.note || "" }}</span>
+            <span class="row-sub">{{ platform.note || (platform.custom ? "自定义" : "") }}</span>
+          </div>
+          <div class="add" @click="showAddPlatform = true">
+            <Icon name="plus" :size="13" /> 添加平台
           </div>
         </div>
 
@@ -35,7 +38,7 @@
             <span class="row-sub">{{ platformName(account.platform) }}</span>
           </div>
           <div v-if="!visibleAccounts.length" class="empty">还没有账号</div>
-          <div class="add" v-if="selectedPlatform !== 'custom'" @click="showAddAccount = true">
+          <div class="add" @click="openAddAccount">
             <Icon name="plus" :size="13" /> 添加账号
           </div>
         </div>
@@ -86,7 +89,7 @@
             </div>
           </div>
 
-          <div class="req" :class="{ todo: !selectedAccount }" @click="selectedPlatform && (showAddAccount = !visibleAccounts.length)">
+          <div class="req" :class="{ todo: !selectedAccount }" @click="!selectedAccount && openAddAccount()">
             <span class="num" :class="{ done: !!selectedAccount }">
               <Icon :name="selectedAccount ? 'check' : 'user'" :size="14" />
             </span>
@@ -102,9 +105,9 @@
             </span>
             <div class="txt link">
               <div class="k">作业</div>
-              <input v-model="link" placeholder="粘贴作业链接" />
+              <input v-model="link" placeholder="粘贴作业链接，或从右侧浏览器取当前页" />
             </div>
-            <span class="act" @click="link = ''">清空</span>
+            <span class="act" @click="useCurrentPage">取当前页</span>
           </div>
         </div>
 
@@ -131,7 +134,28 @@
 
       <section class="browser" :class="{ collapsed }">
         <div class="browser-bar">
-          <span v-if="!collapsed">浏览器</span>
+          <template v-if="!collapsed">
+            <button class="navbtn" @click="step('back')" title="后退">
+              <Icon name="arrow-left" :size="14" />
+            </button>
+            <button class="navbtn" @click="step('forward')" title="前进">
+              <Icon name="arrow-right" :size="14" />
+            </button>
+            <button class="navbtn" @click="step('reload')" title="刷新">
+              <Icon name="reload" :size="13" />
+            </button>
+            <input
+              class="addr"
+              v-model="address"
+              placeholder="输入网址"
+              @keyup.enter="go"
+            />
+            <div class="zoom">
+              <button class="navbtn" @click="zoom(-10)"><Icon name="minus" :size="12" /></button>
+              <span class="zoom-label">{{ zoomPercent }}%</span>
+              <button class="navbtn" @click="zoom(10)"><Icon name="plus" :size="12" /></button>
+            </div>
+          </template>
           <button class="collapse" @click="toggleBrowser">
             <template v-if="collapsed"><Icon name="chevron-left" :size="14" /></template>
             <template v-else>收起 <Icon name="chevron-right" :size="13" /></template>
@@ -162,18 +186,33 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="showAddAccount" title="添加账号" width="420px">
+    <el-dialog v-model="showAddAccount" title="添加账号" width="440px">
       <el-form label-width="60px">
         <el-form-item label="平台">
           <span>{{ platformName(selectedPlatform) }}</span>
         </el-form-item>
-        <el-form-item label="名称">
-          <el-input v-model="newAccountName" placeholder="例如：示例用户" />
+        <el-form-item label="名称" :error="accountError || ''">
+          <el-input v-model="newAccountName" placeholder="例如：示例用户" @input="accountError = ''" />
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="showAddAccount = false">取消</el-button>
-        <el-button type="primary" @click="addAccount">添加并登录</el-button>
+        <el-button type="primary" :disabled="!!accountError" @click="addAccount">添加并登录</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="showAddPlatform" title="添加平台" width="460px">
+      <el-form label-width="70px">
+        <el-form-item label="名称">
+          <el-input v-model="newPlatform.name" placeholder="例如：某某课堂" />
+        </el-form-item>
+        <el-form-item label="入口地址">
+          <el-input v-model="newPlatform.entry" placeholder="https://..." />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showAddPlatform = false">取消</el-button>
+        <el-button type="primary" @click="addPlatform">添加</el-button>
       </template>
     </el-dialog>
 
@@ -203,7 +242,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { ElMessage } from "element-plus";
 import { backend } from "./lib/backend";
-import { canStart, PLATFORMS, platformById } from "./lib/platforms";
+import { accountNameError, canStart, PLATFORMS, type Platform } from "./lib/platforms";
 import Icon from "./components/Icon.vue";
 import type { Task } from "./api";
 
@@ -212,6 +251,7 @@ type Account = { id: string; name: string; platform: string };
 const accounts = ref<Account[]>([]);
 const tasks = ref<Task[]>([]);
 const logs = ref<{ step: string; level: string; detail: string }[]>([]);
+const customPlatforms = ref<Platform[]>([]);
 const selectedPlatform = ref("qingline");
 const selectedAccount = ref("");
 const accountQuery = ref("");
@@ -225,9 +265,15 @@ const saving = ref(false);
 const showApi = ref(false);
 const showSettings = ref(false);
 const showAddAccount = ref(false);
+const showAddPlatform = ref(false);
 const newAccountName = ref("");
+const accountError = ref("");
+const newPlatform = reactive({ name: "", entry: "" });
 const collapsed = ref(false);
 const browserHost = ref<HTMLElement | null>(null);
+const address = ref("");
+const zoomPercent = ref(100);
+let removeUrlListener: (() => void) | undefined;
 
 const settings = reactive({
   baseUrl: "https://api.deepseek.com",
@@ -238,6 +284,7 @@ const settings = reactive({
 });
 const apiForm = reactive({ baseUrl: "https://api.deepseek.com", apiKey: "", model: "deepseek-chat" });
 
+const allPlatforms = computed<Platform[]>(() => [...PLATFORMS, ...customPlatforms.value]);
 const visibleAccounts = computed(() => {
   const query = accountQuery.value.trim().toLowerCase();
   if (query) {
@@ -258,12 +305,15 @@ const ready = computed(() =>
   }),
 );
 
+function platformById(id: string): Platform | undefined {
+  return allPlatforms.value.find((platform) => platform.id === id);
+}
 function platformName(id: string): string {
   return platformById(id)?.name ?? id;
 }
 function platformIcon(id: string): string {
   if (id === "qingline") return "book";
-  if (id === "custom") return "globe";
+  if (id.startsWith("custom-")) return "globe";
   return "monitor";
 }
 function shortUrl(url: string): string {
@@ -271,8 +321,9 @@ function shortUrl(url: string): string {
 }
 
 async function loadSettings(): Promise<void> {
-  const saved = await (await backend()).getSettings();
+  const saved: any = await (await backend()).getSettings();
   Object.assign(settings, saved);
+  customPlatforms.value = Array.isArray(saved.customPlatforms) ? saved.customPlatforms : [];
   apiKeyReady.value = saved.apiKey === "***";
   apiSummary.value = `${saved.model || "模型"} · ${(saved.baseUrl || "").replace(/^https?:\/\//, "")}`;
   if (saved.baseUrl) apiForm.baseUrl = saved.baseUrl;
@@ -287,7 +338,7 @@ async function saveApi(): Promise<void> {
   }
   saving.value = true;
   try {
-    const current = await (await backend()).getSettings();
+    const current: any = await (await backend()).getSettings();
     await (await backend()).saveSettings({
       ...current,
       baseUrl: apiForm.baseUrl,
@@ -306,7 +357,7 @@ async function saveApi(): Promise<void> {
 }
 
 async function saveSettings(): Promise<void> {
-  const current = await (await backend()).getSettings();
+  const current: any = await (await backend()).getSettings();
   await (await backend()).saveSettings({ ...current, ...settings } as any);
   showSettings.value = false;
   ElMessage.success("已保存");
@@ -320,19 +371,62 @@ async function loadAccounts(): Promise<void> {
   }
 }
 
+function openAddAccount(): void {
+  if (!selectedPlatform.value) {
+    ElMessage.warning("先在左侧选择平台");
+    return;
+  }
+  accountError.value = "";
+  showAddAccount.value = true;
+}
+
 async function addAccount(): Promise<void> {
-  if (!newAccountName.value.trim()) return;
+  const error = accountNameError(newAccountName.value, accounts.value, selectedPlatform.value);
+  accountError.value = error || "";
+  if (error) return;
   const entry = platformById(selectedPlatform.value)?.entry || "";
-  const account = await (window as any).examConsole.addAccount({
-    name: newAccountName.value.trim(),
-    platform: selectedPlatform.value,
-    url: entry,
-  });
-  newAccountName.value = "";
-  showAddAccount.value = false;
-  collapsed.value = false;
-  await loadAccounts();
-  selectedAccount.value = account.id;
+  try {
+    const account = await (window as any).examConsole.addAccount({
+      name: newAccountName.value.trim(),
+      platform: selectedPlatform.value,
+      url: entry,
+    });
+    newAccountName.value = "";
+    showAddAccount.value = false;
+    collapsed.value = false;
+    await loadAccounts();
+    selectedAccount.value = account.id;
+  } catch (error) {
+    accountError.value = String(error).includes("already") ? "该平台下已有同名账号" : "添加失败";
+  }
+}
+
+async function addPlatform(): Promise<void> {
+  const name = newPlatform.name.trim();
+  const entry = newPlatform.entry.trim();
+  if (!name || !entry) {
+    ElMessage.warning("请填写平台名称和入口地址");
+    return;
+  }
+  if (allPlatforms.value.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
+    ElMessage.warning("平台名称重复");
+    return;
+  }
+  const platform: Platform = {
+    id: `custom-${Date.now()}`,
+    name,
+    entry,
+    supported: true,
+    custom: true,
+  };
+  customPlatforms.value.push(platform);
+  const current: any = await (await backend()).getSettings();
+  await (await backend()).saveSettings({ ...current, customPlatforms: customPlatforms.value } as any);
+  newPlatform.name = "";
+  newPlatform.entry = "";
+  showAddPlatform.value = false;
+  selectedPlatform.value = platform.id;
+  selectedAccount.value = "";
 }
 
 async function loadTasks(): Promise<void> {
@@ -374,6 +468,31 @@ async function start(): Promise<void> {
   await loadTasks();
 }
 
+function useCurrentPage(): void {
+  if (address.value) link.value = address.value;
+}
+
+function normalizeUrl(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
+function go(): void {
+  const url = normalizeUrl(address.value);
+  if (!url) return;
+  (window as any).examConsole?.navigateBrowser?.(url);
+}
+
+function step(action: "back" | "forward" | "reload"): void {
+  (window as any).examConsole?.browserStep?.(action);
+}
+
+function zoom(delta: number): void {
+  zoomPercent.value = Math.min(200, Math.max(50, zoomPercent.value + delta));
+  (window as any).examConsole?.setBrowserZoom?.(zoomPercent.value / 100);
+}
+
 function toggleBrowser(): void {
   collapsed.value = !collapsed.value;
   setTimeout(reportBounds, 0);
@@ -399,6 +518,9 @@ onMounted(async () => {
   const observer = new ResizeObserver(reportBounds);
   if (browserHost.value) observer.observe(browserHost.value);
   window.addEventListener("resize", reportBounds);
+  removeUrlListener = (window as any).examConsole?.onBrowserUrl?.((url: string) => {
+    address.value = url;
+  });
   timer = window.setInterval(() => {
     loadTasks().catch(() => undefined);
   }, 2000);
@@ -407,6 +529,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   if (timer) window.clearInterval(timer);
   window.removeEventListener("resize", reportBounds);
+  removeUrlListener?.();
 });
 </script>
 
@@ -469,9 +592,14 @@ body {
 .log-level.warning { color: #ff9500; }
 .log-detail { color: #3a3a3c; }
 
-.browser { flex: none; width: 300px; background: #1d1d1f; color: #8e8e93; display: flex; flex-direction: column; border-left: 1px solid #d2d2d7; transition: width .18s ease; }
+.browser { flex: none; width: 380px; background: #1d1d1f; color: #8e8e93; display: flex; flex-direction: column; border-left: 1px solid #d2d2d7; transition: width .18s ease; }
 .browser.collapsed { width: 40px; }
-.browser-bar { height: 34px; display: flex; align-items: center; padding: 0 10px; border-bottom: 1px solid #333; font-size: 11.5px; }
+.browser-bar { height: 38px; display: flex; align-items: center; gap: 4px; padding: 0 8px; border-bottom: 1px solid #333; }
+.navbtn { background: transparent; border: none; color: #d1d1d6; padding: 2px; display: grid; place-items: center; }
+.navbtn:disabled { color: #555; }
+.addr { flex: 1; min-width: 0; background: #2c2c2e; border: 1px solid #3a3a3c; border-radius: 6px; color: #f2f2f7; font-size: 11.5px; padding: 4px 7px; outline: none; }
+.zoom { display: flex; align-items: center; gap: 2px; }
+.zoom-label { font-size: 10.5px; color: #a1a1a6; width: 32px; text-align: center; }
 .collapse { margin-left: auto; background: transparent; border: none; color: #0a84ff; font-size: 12px; display: flex; align-items: center; gap: 2px; }
 .browser-host { flex: 1; display: grid; place-items: center; font-size: 12px; }
 .api-form { display: flex; flex-direction: column; gap: 8px; }

@@ -14,7 +14,10 @@ def _conn(request: Request):
 
 @router.post("/accounts")
 def create_account(request: Request, payload: dict = Body(...)) -> dict:
-    account_id = store.create_account(_conn(request), payload["name"], payload["platform"])
+    try:
+        account_id = store.create_account(_conn(request), payload.get("name", ""), payload.get("platform", ""))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"id": account_id}
 
 

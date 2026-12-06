@@ -9,4 +9,13 @@ contextBridge.exposeInMainWorld("examConsole", {
     ipcRenderer.send("browser:bounds", bounds),
   startTask: (input: { id: number; account_id: string; url: string }) =>
     ipcRenderer.invoke("tasks:start", input),
+  navigateBrowser: (url: string) => ipcRenderer.send("browser:navigate", url),
+  browserStep: (action: "back" | "forward" | "reload") => ipcRenderer.send("browser:step", action),
+  setBrowserZoom: (factor: number) => ipcRenderer.send("browser:zoom", factor),
+  getBrowserState: () => ipcRenderer.invoke("browser:state"),
+  onBrowserUrl: (callback: (url: string) => void) => {
+    const listener = (_event: unknown, url: string) => callback(url);
+    ipcRenderer.on("browser:url", listener);
+    return () => ipcRenderer.removeListener("browser:url", listener);
+  },
 });

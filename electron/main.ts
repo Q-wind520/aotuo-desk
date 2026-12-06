@@ -103,6 +103,7 @@ ipcMain.handle(
       if (activeView) mainWindow.contentView.removeChildView(activeView);
       activeView = createAccountView(mainWindow, account, browserBounds);
       views.set(account.id, activeView);
+      wireBrowserEvents(activeView);
     }
     return account;
   },
@@ -126,6 +127,7 @@ ipcMain.handle(
         browserBounds,
       );
       views.set(input.account_id, view);
+      wireBrowserEvents(view);
     } else if (view !== activeView) {
       if (activeView) mainWindow.contentView.removeChildView(activeView);
       mainWindow.contentView.addChildView(view);
@@ -141,6 +143,37 @@ ipcMain.handle(
     });
   },
 );
+
+function wireBrowserEvents(view: Electron.WebContentsView): void {
+  const send = () => mainWindow?.webContents.send("browser:url", view.webContents.getURL());
+  view.webContents.on("did-navigate", send);
+  view.webContents.on("did-navigate-in-page", send);
+}
+
+ipcMain.on("browser:navigate", (_event, url: string) => {
+  activeView?.webContents.loadURL(url).catch(() => undefined);
+});
+
+ipcMain.on("browser:step", (_event, action: "back" | "forward" | "reload") => {
+  const contents = activeView?.webContents;
+  if (!contents) return;
+  if (action === "reload") {
+    contents.reload();
+    return;
+  }
+  const history = contents.navigationHistory;
+  if (action === "back" && history.canGoBack()) history.goBack();
+  if (action === "forward" && history.canGoForward()) history.goForward();
+});
+
+ipcMain.on("browser:zoom", (_event, factor: number) => {
+  activeView?.webContents.setZoomFactor(Math.min(2, Math.max(0.5, factor)));
+});
+
+ipcMain.handle("browser:state", () => ({
+  url: activeView?.webContents.getURL() ?? "",
+  zoom: activeView?.webContents.getZoomFactor() ?? 1,
+}));
 
 ipcMain.on("browser:bounds", (_event, bounds: Bounds) => {
   browserBounds = bounds;
