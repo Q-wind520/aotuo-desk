@@ -260,8 +260,23 @@
       <div class="api-form">
         <label>API 地址</label>
         <el-input v-model="apiForm.baseUrl" placeholder="https://api.deepseek.com" />
-        <label>API Key</label>
-        <el-input v-model="apiForm.apiKey" type="password" show-password placeholder="sk-..." />
+        <div class="api-field">
+          <div class="api-field-label">
+            <span>API 密钥</span>
+            <el-tooltip
+              content="密钥保存在系统 keyring，不写入数据库。已配置时留空即可保留原密钥。"
+              placement="top"
+            >
+              <span class="api-field-info"><Icon name="info" :size="13" /></span>
+            </el-tooltip>
+          </div>
+          <el-input
+            v-model="apiForm.apiKey"
+            class="api-key-input"
+            type="password"
+            :placeholder="apiKeyReady ? '留空以保留现有密钥' : 'sk-...'"
+          />
+        </div>
         <label>模型</label>
         <el-input v-model="apiForm.model" placeholder="deepseek-flash" />
         <p class="api-hint">
@@ -613,6 +628,7 @@ async function saveApi(): Promise<void> {
     apiSummary.value = `${apiForm.model} · ${apiForm.baseUrl.replace(/^https?:\/\//, "")}`;
     settings.baseUrl = apiForm.baseUrl;
     settings.model = apiForm.model;
+    apiForm.apiKey = "";
     showApi.value = false;
     ElMessage.success("已保存");
   } finally {
@@ -687,6 +703,9 @@ function updateBrowserVisibility(): void {
 }
 
 watch(anyDialog, () => updateBrowserVisibility());
+watch(showApi, (open) => {
+  if (open && apiKeyReady.value) apiForm.apiKey = "";
+});
 watch(showDonate, (open) => { if (open) probeQr(); });
 watch(payMethods, (list) => {
   if (list.length && !list.includes(payMethod.value)) payMethod.value = list[0];
@@ -1291,5 +1310,27 @@ body {
 .resizer.hidden { display: none; }
 .api-form { display: flex; flex-direction: column; gap: 8px; }
 .api-form label { font-size: 12px; color: var(--muted); }
+.api-field { display: flex; flex-direction: column; gap: 8px; margin: 2px 0; }
+.api-field-label {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 13px; font-weight: 500; color: var(--text);
+}
+.api-field-info { display: inline-flex; color: var(--muted); cursor: help; }
+.api-key-input .el-input__wrapper {
+  min-height: 44px; border-radius: 10px; padding: 4px 14px;
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--border) inset;
+}
+html.dark .api-key-input .el-input__wrapper {
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+}
+.api-key-input .el-input__wrapper.is-focus {
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
+}
+html.dark .api-key-input .el-input__wrapper.is-focus {
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
+}
+.api-key-input .el-input__inner { font-size: 13.5px; }
 .api-hint { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
 </style>
