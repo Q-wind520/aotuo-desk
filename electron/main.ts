@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, ipcMain } from "electron";
+import { app, BrowserWindow, Menu, ipcMain, nativeTheme } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { createAccountView, type Bounds } from "./account-view";
@@ -54,6 +54,7 @@ function createWindow(): void {
     width: 1280,
     height: 800,
     title: "Exam Console",
+    frame: false,
     webPreferences: {
       preload: path.join(__dirname, "../preload/preload.js"),
     },
@@ -65,6 +66,18 @@ function createWindow(): void {
     mainWindow.loadFile(path.join(__dirname, "../renderer/index.html"));
   }
 }
+
+ipcMain.on("window:control", (_event, action: "minimize" | "maximize" | "close") => {
+  const win = mainWindow;
+  if (!win) return;
+  if (action === "minimize") win.minimize();
+  if (action === "maximize") (win.isMaximized() ? win.unmaximize() : win.maximize());
+  if (action === "close") win.close();
+});
+
+ipcMain.on("theme:set", (_event, theme: "light" | "dark" | "system") => {
+  nativeTheme.themeSource = theme === "light" || theme === "dark" ? theme : "system";
+});
 
 ipcMain.handle("sidecar:info", () =>
   sidecar ? { port: sidecar.port, token: sidecar.token, cdpPort } : null,
