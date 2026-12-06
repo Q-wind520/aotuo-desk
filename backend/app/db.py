@@ -7,7 +7,7 @@ from typing import Any
 def connect(db_path: str) -> sqlite3.Connection:
     parent = os.path.dirname(os.path.abspath(db_path))
     os.makedirs(parent, exist_ok=True)
-    conn = sqlite3.connect(db_path)
+    conn = sqlite3.connect(db_path, check_same_thread=False)
     try:
         os.chmod(db_path, 0o600)
     except OSError:

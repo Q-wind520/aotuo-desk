@@ -5,8 +5,10 @@ import socket
 import sys
 
 import uvicorn
-from fastapi import FastAPI, Request
+from fastapi import Body, FastAPI, Request
 from fastapi.responses import JSONResponse
+
+from . import db as database
 
 
 def handshake_line(port: int, token: str) -> str:
@@ -27,9 +29,22 @@ def create_app(db_path: str | None = None, token: str | None = None) -> FastAPI:
     def health() -> dict:
         return {"ok": True}
 
+    conn = database.connect(db_path or ":memory:")
+    database.init_schema(conn)
+    app.state.db = conn
+
     @app.get("/accounts")
     def accounts() -> list:
         return []
+
+    @app.get("/settings")
+    def get_settings() -> dict:
+        return database.get_setting(conn, "app_settings", {})
+
+    @app.put("/settings")
+    def put_settings(payload: dict = Body(...)) -> dict:
+        database.set_setting(conn, "app_settings", payload)
+        return {"ok": True}
 
     return app
 
