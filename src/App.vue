@@ -286,17 +286,17 @@
     <el-dialog v-model="showDonate" title="支持作者" width="460px">
       <p class="donate-lead">
         奥托作业台是一个本地工具，不收集你的数据。如果它帮到了你，可以请作者喝杯咖啡。
-        <br /><b>最低 6 元</b>，微信或支付宝都可以。
+        <br /><b>最低 6 元</b>，{{ payMethods.length > 1 ? "微信或支付宝都可以" : "微信扫码即可" }}。
       </p>
-      <el-radio-group v-model="payMethod" class="pay-tabs">
-        <el-radio-button label="wechat">微信</el-radio-button>
-        <el-radio-button label="alipay">支付宝</el-radio-button>
+      <el-radio-group v-if="payMethods.length > 1" v-model="payMethod" class="pay-tabs">
+        <el-radio-button v-for="method in payMethods" :key="method" :label="method">
+          {{ method === "wechat" ? "微信" : "支付宝" }}
+        </el-radio-button>
       </el-radio-group>
       <div class="qr-box">
-        <img v-if="!qrError" :src="qrSrc" alt="收款码" @error="qrError = true" />
+        <img v-if="qrAvailable[payMethod]" :src="qrSrc" alt="收款码" @error="qrAvailable[payMethod] = false" />
         <div v-else class="qr-empty">
-          收款码未配置。<br />把图片放到 <code>public/donate/wechat.png</code> 或
-          <code>alipay.png</code> 即可显示。
+          该收款码暂未配置。<br />把图片放到 <code>public/donate/{{ payMethod }}.png</code> 即可显示。
         </div>
       </div>
       <el-divider />
@@ -390,7 +390,8 @@ const newPlatform = reactive({ name: "", entry: "" });
 const showDonate = ref(false);
 const showAbout = ref(false);
 const payMethod = ref<"wechat" | "alipay">("wechat");
-const qrError = ref(false);
+const qrAvailable = reactive({ wechat: false, alipay: false });
+const payMethods = computed(() => (["wechat", "alipay"] as const).filter((m) => qrAvailable[m]));
 const qrSrc = computed(() => `./donate/${payMethod.value}.png`);
 const showRename = ref(false);
 const renameTarget = ref<Account | null>(null);
@@ -554,13 +555,24 @@ async function testConnection(): Promise<void> {
   }
 }
 
+function probeQr(): void {
+  (["wechat", "alipay"] as const).forEach((method) => {
+    const image = new Image();
+    image.onload = () => { qrAvailable[method] = true; };
+    image.src = `./donate/${method}.png`;
+  });
+}
+
 function toggleInspector(): void {
   inspectorHidden.value = !inspectorHidden.value;
   localStorage.setItem("exam-console-inspector", inspectorHidden.value ? "0" : "1");
 }
 
 watch(theme, () => applyTheme());
-watch(payMethod, () => { qrError.value = false; });
+watch(showDonate, (open) => { if (open) probeQr(); });
+watch(payMethods, (list) => {
+  if (list.length && !list.includes(payMethod.value)) payMethod.value = list[0];
+});
 watch(isDark, (dark) => document.documentElement.classList.toggle("dark", dark), { immediate: true });
 
 async function saveSettings(): Promise<void> {
