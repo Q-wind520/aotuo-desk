@@ -2,10 +2,21 @@
   <el-config-provider>
     <div class="app-shell">
       <header class="app-header">
-        <h1>账号</h1>
+        <h1>考试工作台</h1>
       </header>
       <div class="app-main">
         <aside class="app-side">
+          <el-alert
+            v-if="showGuide"
+            title="三步开始"
+            type="info"
+            :closable="true"
+            class="guide"
+            @close="dismissGuide"
+          >
+            1. 「设置」填 API 地址、Key 和模型并保存；2. 「账号」添加账号并扫码登录；
+            3. 「任务」选账号、粘贴链接，点「开始」。
+          </el-alert>
           <el-tabs v-model="tab">
             <el-tab-pane label="账号" name="accounts">
               <AccountsPage />
@@ -33,6 +44,12 @@ import SettingsPage from "./pages/SettingsPage.vue";
 import TasksPage from "./pages/TasksPage.vue";
 
 const tab = ref("accounts");
+const showGuide = ref(localStorage.getItem("exam-console-guided") !== "1");
+
+function dismissGuide(): void {
+  localStorage.setItem("exam-console-guided", "1");
+  showGuide.value = false;
+}
 const browserHost = ref<HTMLElement | null>(null);
 let observer: ResizeObserver | null = null;
 
@@ -79,6 +96,9 @@ body {
 .app-main {
   display: flex;
   height: calc(100vh - 57px);
+}
+.guide {
+  margin-bottom: 12px;
 }
 .app-side {
   width: 400px;

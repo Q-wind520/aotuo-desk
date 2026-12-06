@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { createAccountView, type Bounds } from "./account-view";
+import { findTarget } from "./cdp-target";
 import type { Account } from "./accounts";
 import { startSidecar, type SidecarHandle } from "./sidecar";
 
@@ -9,6 +10,7 @@ app.commandLine.appendSwitch("remote-debugging-port", "0");
 
 let mainWindow: BrowserWindow | null = null;
 let activeView: Electron.WebContentsView | null = null;
+const views = new Map<string, Electron.WebContentsView>();
 let sidecar: SidecarHandle | null = null;
 let cdpPort = 0;
 let browserBounds: Bounds = { x: 0, y: 0, width: 0, height: 0 };
@@ -99,8 +101,43 @@ ipcMain.handle(
     if (mainWindow) {
       if (activeView) mainWindow.contentView.removeChildView(activeView);
       activeView = createAccountView(mainWindow, account, browserBounds);
+      views.set(account.id, activeView);
     }
     return account;
+  },
+);
+
+async function targetForView(view: Electron.WebContentsView, url: string) {
+  const current = view.webContents.getURL() || url;
+  const targets = await (await fetch(`http://127.0.0.1:${cdpPort}/json/list`)).json();
+  return findTarget(targets, current) ?? findTarget(targets, url);
+}
+
+ipcMain.handle(
+  "tasks:start",
+  async (_event, input: { id: number; account_id: string; url: string }) => {
+    if (!mainWindow) throw new Error("window not ready");
+    let view = views.get(input.account_id);
+    if (!view) {
+      view = createAccountView(
+        mainWindow,
+        { id: input.account_id, name: input.account_id, platform: "", url: input.url },
+        browserBounds,
+      );
+      views.set(input.account_id, view);
+    } else if (view !== activeView) {
+      if (activeView) mainWindow.contentView.removeChildView(activeView);
+      mainWindow.contentView.addChildView(view);
+    }
+    activeView = view;
+    view.setBounds(browserBounds);
+    await view.webContents.loadURL(input.url);
+    const target = await targetForView(view, input.url);
+    if (!target) throw new Error("no CDP target for account view");
+    return sidecarRequest(`/tasks/${input.id}/start`, {
+      method: "POST",
+      body: JSON.stringify({ target_ws_url: target.webSocketDebuggerUrl }),
+    });
   },
 );
 

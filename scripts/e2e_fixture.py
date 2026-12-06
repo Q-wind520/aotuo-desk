@@ -13,33 +13,11 @@ sys.path.insert(0, str(ROOT / "backend"))
 from app import db, store  # noqa: E402
 from app.adapters.fixture import FixtureAdapter  # noqa: E402
 from app.cdp import CdpSession, list_targets  # noqa: E402
+from app.driver import CdpPageDriver  # noqa: E402
 from app.engine import run_task  # noqa: E402
 
 CONSOLE_MARK = "out/renderer/index.html"
 USER_DATA = Path.home() / ".config" / "exam-console"
-
-
-class CdpPageDriver:
-    def __init__(self, session: CdpSession) -> None:
-        self.session = session
-
-    async def navigate(self, url: str) -> None:
-        await self.session.navigate(url)
-
-    async def evaluate(self, expression: str):
-        return await self.session.evaluate(expression)
-
-    async def click(self, x: int, y: int) -> None:
-        await self.session.click(x, y)
-
-    async def type_text(self, text: str) -> None:
-        await self.session.insert_text(text)
-
-    async def press(self, key: str) -> None:
-        await self.session.press(key)
-
-    async def screenshot(self) -> bytes:
-        return await self.session.screenshot()
 
 
 async def rule_solver(question: dict, settings: dict) -> dict:

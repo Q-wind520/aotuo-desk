@@ -1,6 +1,9 @@
+import asyncio
+
 from fastapi import APIRouter, Body, HTTPException, Request
 
 from . import store
+from .runner import Runner
 
 router = APIRouter()
 
@@ -41,6 +44,23 @@ def _status(request: Request, task_id: int, status: str) -> dict:
     return {"ok": True, "status": status}
 
 
+@router.post("/tasks/{task_id}/start")
+async def start_task(request: Request, task_id: int, payload: dict = Body(...)) -> dict:
+    task = store.get_task(_conn(request), task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="task not found")
+    ws_url = payload.get("target_ws_url")
+    if not ws_url:
+        raise HTTPException(status_code=400, detail="target_ws_url required")
+    runners = request.app.state.runners
+    running = runners.get(task_id)
+    if running is not None and not running.done():
+        return {"ok": True, "running": True}
+    runner = Runner(_conn(request), task_id, ws_url)
+    runners[task_id] = asyncio.create_task(runner.run())
+    return {"ok": True, "running": True}
+
+
 @router.post("/tasks/{task_id}/pause")
 def pause_task(request: Request, task_id: int) -> dict:
     return _status(request, task_id, "paused")
@@ -53,7 +73,7 @@ def resume_task(request: Request, task_id: int) -> dict:
 
 @router.post("/tasks/{task_id}/confirm")
 def confirm_task(request: Request, task_id: int) -> dict:
-    return _status(request, task_id, "queued")
+    return _status(request, task_id, "confirmed")
 
 
 @router.get("/tasks/{task_id}/events")

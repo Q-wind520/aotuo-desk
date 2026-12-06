@@ -7,4 +7,6 @@ contextBridge.exposeInMainWorld("examConsole", {
   getSidecarInfo: () => ipcRenderer.invoke("sidecar:info"),
   setBrowserBounds: (bounds: { x: number; y: number; width: number; height: number }) =>
     ipcRenderer.send("browser:bounds", bounds),
+  startTask: (input: { id: number; account_id: string; url: string }) =>
+    ipcRenderer.invoke("tasks:start", input),
 });

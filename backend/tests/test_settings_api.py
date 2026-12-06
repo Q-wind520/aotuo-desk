@@ -4,7 +4,11 @@ from app.main import create_app
 HEADERS = {"X-Sidecar-Token": "t"}
 
 
-def test_settings_roundtrip(tmp_path):
+def test_settings_roundtrip(tmp_path, monkeypatch):
+    import app.secrets as secrets
+
+    monkeypatch.setattr(secrets, "get_api_key", lambda: "")
+    monkeypatch.setattr(secrets, "set_api_key", lambda key: None)
     app = create_app(db_path=str(tmp_path / "a.db"), token="t")
     client = TestClient(app)
     assert client.get("/settings", headers=HEADERS).json() == {}

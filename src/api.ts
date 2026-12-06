@@ -25,6 +25,7 @@ export type Api = {
   pauseTask: (id: number) => Promise<void>;
   resumeTask: (id: number) => Promise<void>;
   confirmTask: (id: number) => Promise<void>;
+  getTaskEvents: (id: number) => Promise<{ step: string; level: string; detail: string; created_at: string }[]>;
 };
 
 export function createApi(baseUrl: string, token: string): Api {
@@ -69,6 +70,11 @@ export function createApi(baseUrl: string, token: string): Api {
     },
     async confirmTask(id) {
       await fetch(`${baseUrl}/tasks/${id}/confirm`, { method: "POST", headers });
+    },
+    async getTaskEvents(id) {
+      const response = await fetch(`${baseUrl}/tasks/${id}/events`, { headers });
+      if (!response.ok) throw new Error(`events: ${response.status}`);
+      return response.json();
     },
   };
 }

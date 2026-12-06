@@ -35,6 +35,16 @@ npm run dist:linux      # electron-builder 生成 dist-app/*.AppImage
 
 AppImage 会把 sidecar 放进 `resources/sidecar/exam-sidecar`，主进程优先使用它。
 
+## 使用流程
+
+1. **设置**：填 API 地址、Key、模型，保存。
+2. **账号**：添加账号，在右侧浏览器里扫码登录平台。
+3. **任务**：选账号、粘贴作业链接、选提交模式，点「开始」。
+4. 右侧浏览器会打开作业页并自动作答；日志面板显示每题来源与置信度。
+5. 选「答完确认」时，任务会停在 `awaiting_confirm`，点「确认交卷」才会提交；「全自动」直接交。
+
+本地没有真实平台可测时，可用 `EXAM_CONSOLE_ADAPTER=qingline` 启动应用并配合 `backend/fixtures/qingline_exam.html` 演练完整流程。
+
 ## 布局
 
 ```

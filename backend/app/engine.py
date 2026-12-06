@@ -199,7 +199,10 @@ async def run_task(
             elif mode == "hybrid":
                 should_submit = all_confident and not has_subjective
             elif mode == "confirm":
-                should_submit = bool(confirm())
+                decision = confirm()
+                if hasattr(decision, "__await__"):
+                    decision = await decision
+                should_submit = bool(decision)
 
         if should_submit:
             if hasattr(adapter, "sync_card"):
