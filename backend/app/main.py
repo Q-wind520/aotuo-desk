@@ -7,9 +7,11 @@ import sys
 
 import uvicorn
 from fastapi import Body, FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from . import db as database
+from . import secrets as secrets_store
 
 
 def handshake_line(port: int, token: str) -> str:
@@ -34,16 +36,30 @@ def create_app(db_path: str | None = None, token: str | None = None) -> FastAPI:
     database.init_schema(conn)
     app.state.db = conn
 
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
     @app.get("/accounts")
     def accounts() -> list:
         return []
 
     @app.get("/settings")
     def get_settings() -> dict:
-        return database.get_setting(conn, "app_settings", {})
+        settings = dict(database.get_setting(conn, "app_settings", {}))
+        if secrets_store.get_api_key():
+            settings["apiKey"] = "***"
+        return settings
 
     @app.put("/settings")
     def put_settings(payload: dict = Body(...)) -> dict:
+        payload = dict(payload)
+        key = payload.pop("apiKey", "")
+        if key and key != "***":
+            secrets_store.set_api_key(key)
         database.set_setting(conn, "app_settings", payload)
         return {"ok": True}
 

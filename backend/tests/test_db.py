@@ -15,3 +15,9 @@ def test_db_file_is_private(tmp_path):
     conn = connect(str(p))
     init_schema(conn)
     assert oct(os.stat(p).st_mode & 0o777) == "0o600"
+
+
+def test_db_dir_is_private(tmp_path):
+    p = tmp_path / "nested" / "a.db"
+    connect(str(p))
+    assert oct(os.stat(p.parent).st_mode & 0o777) == "0o700"

@@ -6,7 +6,14 @@ from typing import Any
 
 def connect(db_path: str) -> sqlite3.Connection:
     parent = os.path.dirname(os.path.abspath(db_path))
-    os.makedirs(parent, exist_ok=True)
+    os.makedirs(parent, mode=0o700, exist_ok=True)
+    try:
+        os.chmod(parent, 0o700)
+    except OSError:
+        pass
+    if not os.path.exists(db_path):
+        fd = os.open(db_path, os.O_CREAT | os.O_WRONLY, 0o600)
+        os.close(fd)
     conn = sqlite3.connect(db_path, check_same_thread=False)
     try:
         os.chmod(db_path, 0o600)
