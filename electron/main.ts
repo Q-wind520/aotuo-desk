@@ -68,6 +68,9 @@ function createWindow(): void {
     mainWindow.loadFile(path.join(__dirname, "../renderer/index.html"));
   }
   mainWindow.maximize();
+  mainWindow.on("resize", () => {
+    if (activeView) activeView.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+  });
 }
 
 ipcMain.on("window:control", (_event, action: "minimize" | "maximize" | "close") => {
@@ -223,7 +226,7 @@ ipcMain.on("browser:step", (_event, action: "back" | "forward" | "reload") => {
   if (action === "forward" && history.canGoForward()) history.goForward();
 });
 
-let browserVisible = true;
+let browserVisible = false;
 
 ipcMain.on("browser:visible", (_event, visible: boolean) => {
   browserVisible = visible;

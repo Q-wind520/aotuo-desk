@@ -104,6 +104,12 @@
       <rect x="5" y="10" width="14" height="10" rx="2" />
       <path d="M8 10V7a4 4 0 0 1 8 0v3" />
     </template>
+    <template v-else-if="name === 'rotate'">
+      <path d="M4 10a8 8 0 0 1 14-4l3 3" />
+      <polyline points="21 4 21 9 16 9" />
+      <path d="M20 14a8 8 0 0 1-14 4l-3-3" />
+      <polyline points="3 20 3 15 8 15" />
+    </template>
     <template v-else-if="name === 'link'">
       <path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1" />
       <path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" />

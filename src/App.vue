@@ -217,16 +217,24 @@
             @change="onViewportChange"
           >
             <el-option label="自适应" value="fit" />
-            <el-option label="横屏 1280×720" value="landscape" />
-            <el-option label="竖屏 555×814" value="portrait" />
+            <el-option
+              v-for="preset in VIEWPORT_PRESETS"
+              :key="preset.id"
+              :label="preset.label"
+              :value="preset.id"
+            />
             <el-option :label="`自定义 ${viewportWidth}×${viewportHeight}`" value="custom" />
           </el-select>
+          <button class="navbtn" title="切换横竖屏" @click="toggleOrientation">
+            <Icon name="rotate" :size="13" />
+          </button>
+          <span class="size-label">{{ viewportLabel }}</span>
           <div class="zoom" v-if="viewportMode === 'fit'">
             <button class="navbtn" @click="zoom(-10)"><Icon name="minus" :size="12" /></button>
             <span class="zoom-label">{{ zoomPercent }}%</span>
             <button class="navbtn" @click="zoom(10)"><Icon name="plus" :size="12" /></button>
           </div>
-          <span class="zoom-label" v-else>{{ zoomPercent }}% 缩放</span>
+          <span class="zoom-label" v-else>{{ zoomPercent }}%</span>
         </div>
         <div v-show="!collapsed" ref="browserHost" class="browser-host">
           <span>账号页面在这里打开</span>
@@ -326,7 +334,7 @@
     <el-dialog v-model="showAbout" title="关于" width="460px">
       <div class="about">
         <div class="about-name">奥托作业台</div>
-        <div class="about-version">版本 0.1.0</div>
+        <div class="about-version">版本 {{ version }}</div>
         <div class="about-row"><span>技术栈</span><b>Electron + Vue 3 / Element Plus + Python</b></div>
         <div class="about-row"><span>数据位置</span><b>本机 ~/.config/exam-console</b></div>
         <div class="about-row"><span>API Key</span><b>系统 keyring，不写数据库</b></div>
@@ -385,6 +393,7 @@ import { accountNameError, canStart, PLATFORMS, type Platform } from "./lib/plat
 import { linkError, normalizeUrl } from "./lib/validate";
 import Icon from "./components/Icon.vue";
 import type { Task } from "./api";
+import pkg from "../package.json";
 
 type Account = { id: string; name: string; platform: string };
 
@@ -420,7 +429,19 @@ const payMethod = ref<"wechat" | "alipay">("wechat");
 const qrAvailable = reactive({ wechat: false, alipay: false });
 const payMethods = computed(() => (["wechat", "alipay"] as const).filter((m) => qrAvailable[m]));
 const qrSrc = computed(() => `./donate/${payMethod.value}.png`);
+const version = pkg.version;
+const VIEWPORT_PRESETS = [
+  { id: "iphone-se", label: "iPhone SE", width: 375, height: 667 },
+  { id: "iphone-14", label: "iPhone 14", width: 390, height: 844 },
+  { id: "iphone-14-pro-max", label: "iPhone 14 Pro Max", width: 430, height: 932 },
+  { id: "pixel-7", label: "Pixel 7", width: 412, height: 915 },
+  { id: "ipad-mini", label: "iPad mini", width: 744, height: 1133 },
+  { id: "ipad-pro", label: "iPad Pro", width: 1024, height: 1366 },
+  { id: "laptop", label: "Laptop", width: 1280, height: 800 },
+  { id: "desktop", label: "Desktop", width: 1920, height: 1080 },
+];
 const viewportMode = ref(localStorage.getItem("exam-console-viewport") || "fit");
+const viewportOrientation = ref(localStorage.getItem("exam-console-viewport-orientation") || "landscape");
 const viewportWidth = ref(Number(localStorage.getItem("exam-console-viewport-w")) || 1280);
 const viewportHeight = ref(Number(localStorage.getItem("exam-console-viewport-h")) || 720);
 const showViewport = ref(false);
@@ -607,10 +628,19 @@ const anyDialog = computed(() =>
   showApi.value || showSettings.value || showAbout.value || showDonate.value ||
   showAddAccount.value || showAddPlatform.value || showRename.value || showViewport.value,
 );
-watch(anyDialog, (open) => {
-  (window as any).examConsole?.setBrowserVisible?.(!open);
-  if (!open) setTimeout(() => { reportBounds(); applyViewport(); }, 0);
-});
+function overlayOpen(): boolean {
+  return [...document.querySelectorAll(".el-overlay")].some(
+    (el) => getComputedStyle(el).display !== "none",
+  );
+}
+
+function updateBrowserVisibility(): void {
+  const hidden = anyDialog.value || overlayOpen();
+  (window as any).examConsole?.setBrowserVisible?.(!hidden);
+  if (!hidden) setTimeout(() => { reportBounds(); applyViewport(); }, 0);
+}
+
+watch(anyDialog, () => updateBrowserVisibility());
 watch(showDonate, (open) => { if (open) probeQr(); });
 watch(payMethods, (list) => {
   if (list.length && !list.includes(payMethod.value)) payMethod.value = list[0];
@@ -853,11 +883,41 @@ function startResize(event: MouseEvent): void {
   window.addEventListener("mouseup", up);
 }
 
-function viewportSize(): [number, number] | null {
-  if (viewportMode.value === "landscape") return [1280, 720];
-  if (viewportMode.value === "portrait") return [555, 814];
+function baseViewportSize(): [number, number] | null {
+  const preset = VIEWPORT_PRESETS.find((p) => p.id === viewportMode.value);
+  if (preset) return [preset.width, preset.height];
   if (viewportMode.value === "custom") return [viewportWidth.value, viewportHeight.value];
   return null;
+}
+
+function viewportSize(): [number, number] | null {
+  if (viewportMode.value === "custom") return [viewportWidth.value, viewportHeight.value];
+  const base = baseViewportSize();
+  if (!base) return null;
+  return viewportOrientation.value === "portrait" ? [base[0], base[1]] : [Math.max(base[0], base[1]), Math.min(base[0], base[1])];
+}
+
+const viewportLabel = computed(() => {
+  const size = viewportSize();
+  if (!size) {
+    const rect = browserHost.value?.getBoundingClientRect();
+    return rect ? `${Math.round(rect.width)} × ${Math.round(rect.height)}` : "";
+  }
+  return `${size[0]} × ${size[1]}`;
+});
+
+function toggleOrientation(): void {
+  if (viewportMode.value === "custom") {
+    const width = viewportWidth.value;
+    viewportWidth.value = viewportHeight.value;
+    viewportHeight.value = width;
+    localStorage.setItem("exam-console-viewport-w", String(viewportWidth.value));
+    localStorage.setItem("exam-console-viewport-h", String(viewportHeight.value));
+  } else {
+    viewportOrientation.value = viewportOrientation.value === "portrait" ? "landscape" : "portrait";
+    localStorage.setItem("exam-console-viewport-orientation", viewportOrientation.value);
+  }
+  fitPanelToViewport();
 }
 
 function applyViewport(): void {
@@ -891,6 +951,11 @@ function onViewportChange(value: string): void {
     return;
   }
   viewportMode.value = value;
+  const preset = VIEWPORT_PRESETS.find((p) => p.id === value);
+  if (preset) {
+    viewportOrientation.value = value.includes("iphone") || value.includes("pixel") || value.includes("ipad") ? "portrait" : "landscape";
+    localStorage.setItem("exam-console-viewport-orientation", viewportOrientation.value);
+  }
   localStorage.setItem("exam-console-viewport", value);
   fitPanelToViewport();
 }
@@ -936,6 +1001,9 @@ watch([selectedAccount, selectedPlatform], async ([accountId]) => {
 
 let timer: number | undefined;
 onMounted(async () => {
+  updateBrowserVisibility();
+  const overlays = new MutationObserver(() => updateBrowserVisibility());
+  overlays.observe(document.body, { childList: true, subtree: true, attributes: true });
   await loadSettings().catch(() => undefined);
   await loadAccounts().catch(() => undefined);
   await loadTasks().catch(() => undefined);
@@ -1111,7 +1179,8 @@ body {
 .zoom-label { font-size: 10.5px; color: var(--muted); width: 32px; text-align: center; }
 .collapse { margin-left: auto; background: transparent; border: none; color: #0a84ff; font-size: 12px; display: flex; align-items: center; gap: 2px; }
 .browser-sub { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-bottom: 1px solid var(--browser-border); }
-.size-select { width: 138px; }
+.size-select { width: 130px; }
+.size-label { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
 .viewport-form { display: flex; align-items: center; gap: 8px; }
 .browser-host { flex: 1; display: grid; place-items: center; font-size: 12px; color: var(--muted); }
 .resizer { width: 5px; flex: none; cursor: col-resize; background: transparent; }
