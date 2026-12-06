@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, ipcMain, nativeTheme } from "electron";
+import { app, BrowserWindow, Menu, ipcMain, nativeTheme, screen } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { createAccountView, type Bounds } from "./account-view";
@@ -53,22 +53,32 @@ async function bootSidecar(): Promise<void> {
 
 function createWindow(): void {
   const debugSize = process.env.EXAM_CONSOLE_WINDOW?.split("x").map(Number);
+  const workArea = screen.getPrimaryDisplay().workAreaSize;
   mainWindow = new BrowserWindow({
-    width: debugSize?.[0] || 1280,
-    height: debugSize?.[1] || 800,
+    width: debugSize?.[0] || Math.min(1460, Math.round(workArea.width * 0.9)),
+    height: debugSize?.[1] || Math.min(920, Math.round(workArea.height * 0.9)),
     title: "奥托作业台",
     frame: false,
+    // COSMIC auto-tiling places new windows into the layout (a lone
+    // window ends up maximized). Non-resizable windows stay floating, so
+    // start fixed and allow resizing once the window is mapped.
+    resizable: process.platform !== "linux",
     webPreferences: {
       preload: path.join(__dirname, "../preload/preload.js"),
     },
   });
+
+  if (process.platform === "linux") {
+    setTimeout(() => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setResizable(true);
+    }, 1500);
+  }
 
   if (process.env.ELECTRON_RENDERER_URL) {
     mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
     mainWindow.loadFile(path.join(__dirname, "../renderer/index.html"));
   }
-  if (!debugSize) mainWindow.maximize();
   mainWindow.on("resize", () => {
     if (activeView) activeView.setBounds({ x: 0, y: 0, width: 0, height: 0 });
   });

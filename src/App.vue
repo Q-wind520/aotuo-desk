@@ -433,6 +433,7 @@ const payMethods = computed(() => (["wechat", "alipay"] as const).filter((m) => 
 const qrSrc = computed(() => `./donate/${payMethod.value}.png`);
 const version = pkg.version;
 const VIEWPORT_PRESETS = [
+  { id: "landscape", label: "横屏 1280×720", width: 1280, height: 720 },
   { id: "iphone-se", label: "iPhone SE", width: 375, height: 667 },
   { id: "iphone-14", label: "iPhone 14", width: 390, height: 844 },
   { id: "iphone-14-pro-max", label: "iPhone 14 Pro Max", width: 430, height: 932 },
@@ -442,7 +443,7 @@ const VIEWPORT_PRESETS = [
   { id: "laptop", label: "Laptop", width: 1280, height: 800 },
   { id: "desktop", label: "Desktop", width: 1920, height: 1080 },
 ];
-const viewportMode = ref(localStorage.getItem("exam-console-viewport") || "fit");
+const viewportMode = ref(localStorage.getItem("exam-console-viewport-mode") || "landscape");
 const viewportOrientation = ref(localStorage.getItem("exam-console-viewport-orientation") || "landscape");
 const viewportWidth = ref(Number(localStorage.getItem("exam-console-viewport-w")) || 1280);
 const viewportHeight = ref(Number(localStorage.getItem("exam-console-viewport-h")) || 720);
@@ -636,8 +637,27 @@ function overlayOpen(): boolean {
   );
 }
 
+// Element Plus teleports dropdowns/popovers to <body>. The native browser
+// view is an OS layer above the DOM, so any visible floating panel would be
+// covered by it. Hide the view while such a panel is open.
+function floatingOpen(): boolean {
+  const selectors = [
+    ".el-select__popper",
+    ".el-dropdown__popper",
+    ".el-cascader__dropdown",
+    ".el-popover",
+    ".el-date-picker",
+    ".el-time-picker",
+    ".el-color-picker__panel",
+  ].join(",");
+  return [...document.querySelectorAll(selectors)].some((el) => {
+    const style = getComputedStyle(el);
+    return style.display !== "none" && style.visibility !== "hidden" && style.opacity !== "0";
+  });
+}
+
 function updateBrowserVisibility(): void {
-  const hidden = anyDialog.value || overlayOpen();
+  const hidden = anyDialog.value || overlayOpen() || floatingOpen();
   (window as any).examConsole?.setBrowserVisible?.(!hidden);
   if (!hidden) setTimeout(() => { reportBounds(); applyViewport(); }, 0);
 }
@@ -939,8 +959,14 @@ function applyViewport(): void {
 function fitPanelToViewport(): void {
   const size = viewportSize();
   if (!size) return;
-  const maxWidth = Math.min(1200, window.innerWidth * 0.62);
-  browserWidth.value = Math.round(Math.min(maxWidth, Math.max(360, size[0])));
+  // Keep the studio usable: subtract the sidebar and a minimum studio width
+  // before letting the browser panel grow.
+  const maxWidth = Math.min(
+    1200,
+    window.innerWidth * 0.62,
+    window.innerWidth - 230 - 400,
+  );
+  browserWidth.value = Math.round(Math.min(Math.max(360, maxWidth), Math.max(360, size[0])));
   collapsed.value = false;
   setTimeout(() => { reportBounds(); applyViewport(); }, 0);
 }
@@ -958,7 +984,7 @@ function onViewportChange(value: string): void {
     viewportOrientation.value = value.includes("iphone") || value.includes("pixel") || value.includes("ipad") ? "portrait" : "landscape";
     localStorage.setItem("exam-console-viewport-orientation", viewportOrientation.value);
   }
-  localStorage.setItem("exam-console-viewport", value);
+  localStorage.setItem("exam-console-viewport-mode", value);
   fitPanelToViewport();
 }
 
@@ -966,7 +992,7 @@ function applyCustomViewport(): void {
   viewportWidth.value = Math.round(draftWidth.value);
   viewportHeight.value = Math.round(draftHeight.value);
   viewportMode.value = "custom";
-  localStorage.setItem("exam-console-viewport", "custom");
+  localStorage.setItem("exam-console-viewport-mode", "custom");
   localStorage.setItem("exam-console-viewport-w", String(viewportWidth.value));
   localStorage.setItem("exam-console-viewport-h", String(viewportHeight.value));
   showViewport.value = false;
