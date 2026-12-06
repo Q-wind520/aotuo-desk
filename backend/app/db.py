@@ -5,6 +5,11 @@ from typing import Any
 
 
 def connect(db_path: str) -> sqlite3.Connection:
+    if db_path == ":memory:":
+        conn = sqlite3.connect(":memory:", check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys=ON")
+        return conn
     parent = os.path.dirname(os.path.abspath(db_path))
     os.makedirs(parent, mode=0o700, exist_ok=True)
     try:

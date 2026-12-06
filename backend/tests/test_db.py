@@ -21,3 +21,10 @@ def test_db_dir_is_private(tmp_path):
     p = tmp_path / "nested" / "a.db"
     connect(str(p))
     assert oct(os.stat(p.parent).st_mode & 0o777) == "0o700"
+
+
+def test_memory_database_creates_no_file(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    conn = connect(":memory:")
+    init_schema(conn)
+    assert not (tmp_path / ":memory:").exists()
