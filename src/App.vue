@@ -10,6 +10,9 @@
             <el-tab-pane label="账号" name="accounts">
               <AccountsPage />
             </el-tab-pane>
+            <el-tab-pane label="任务" name="tasks">
+              <TasksPage />
+            </el-tab-pane>
             <el-tab-pane label="设置" name="settings">
               <SettingsPage />
             </el-tab-pane>
@@ -27,6 +30,7 @@
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import AccountsPage from "./pages/AccountsPage.vue";
 import SettingsPage from "./pages/SettingsPage.vue";
+import TasksPage from "./pages/TasksPage.vue";
 
 const tab = ref("accounts");
 const browserHost = ref<HTMLElement | null>(null);
