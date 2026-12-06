@@ -7,9 +7,16 @@ files:
   - out/**/*
   - package.json
 extraResources:
-  - from: backend/dist/exam-sidecar
-    to: sidecar/exam-sidecar
+  - from: backend/dist/sidecar
+    to: sidecar
 linux:
   target:
     - AppImage
   category: Education
+win:
+  target:
+    - nsis
+mac:
+  target:
+    - dmg
+  category: public.app-category.education

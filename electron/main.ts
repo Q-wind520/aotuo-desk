@@ -34,7 +34,8 @@ async function readCdpPort(): Promise<number> {
 }
 
 function sidecarCommand(): { python: string; frozen: boolean } {
-  const packaged = path.join(process.resourcesPath, "sidecar", "exam-sidecar");
+  const name = process.platform === "win32" ? "exam-sidecar.exe" : "exam-sidecar";
+  const packaged = path.join(process.resourcesPath, "sidecar", name);
   if (app.isPackaged && fs.existsSync(packaged)) return { python: packaged, frozen: true };
   const venv = path.join(app.getAppPath(), ".venv", "bin", "python");
   return { python: fs.existsSync(venv) ? venv : "python3", frozen: false };
