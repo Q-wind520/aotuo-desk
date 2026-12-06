@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 
 from . import db as database
 from . import secrets as secrets_store
+from . import store
 
 
 def handshake_line(port: int, token: str) -> str:
@@ -34,6 +35,7 @@ def create_app(db_path: str | None = None, token: str | None = None) -> FastAPI:
 
     conn = database.connect(db_path or ":memory:")
     database.init_schema(conn)
+    store.init_schema(conn)
     app.state.db = conn
 
     app.add_middleware(
