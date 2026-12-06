@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, Menu, ipcMain } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { createAccountView, type Bounds } from "./account-view";
@@ -7,6 +7,7 @@ import type { Account } from "./accounts";
 import { startSidecar, type SidecarHandle } from "./sidecar";
 
 app.commandLine.appendSwitch("remote-debugging-port", "0");
+Menu.setApplicationMenu(null);
 
 let mainWindow: BrowserWindow | null = null;
 let activeView: Electron.WebContentsView | null = null;

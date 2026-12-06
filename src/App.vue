@@ -2,8 +2,6 @@
   <el-config-provider>
     <div class="shell">
       <aside class="sidebar">
-        <div class="brand">考试工作台</div>
-
         <div class="section">
           <div class="section-title">平台</div>
           <div
@@ -13,7 +11,7 @@
             :class="{ active: selectedPlatform === platform.id, muted: !platform.supported }"
             @click="platform.supported && selectPlatform(platform.id)"
           >
-            <span class="dot" :class="{ on: accounts.some((a) => a.platform === platform.id) }"></span>
+            <Icon :name="platformIcon(platform.id)" :size="15" class="row-icon" />
             <span class="row-name">{{ platform.name }}</span>
             <span class="row-sub">{{ platform.note || "" }}</span>
           </div>
@@ -22,7 +20,7 @@
         <div class="section">
           <div class="section-title">账号</div>
           <div class="search">
-            <span>⌕</span>
+            <Icon name="search" :size="13" />
             <input v-model="accountQuery" placeholder="搜索账号" />
           </div>
           <div
@@ -32,13 +30,13 @@
             :class="{ active: selectedAccount === account.id }"
             @click="selectAccount(account.id)"
           >
-            <span class="dot on"></span>
+            <Icon name="user" :size="14" class="row-icon" />
             <span class="row-name">{{ account.name }}</span>
             <span class="row-sub">{{ platformName(account.platform) }}</span>
           </div>
           <div v-if="!visibleAccounts.length" class="empty">还没有账号</div>
           <div class="add" v-if="selectedPlatform !== 'custom'" @click="showAddAccount = true">
-            ＋ 添加账号
+            <Icon name="plus" :size="13" /> 添加账号
           </div>
         </div>
 
@@ -57,7 +55,9 @@
           </div>
         </div>
 
-        <div class="sidebar-footer" @click="showSettings = true">⚙ 设置</div>
+        <div class="sidebar-footer" @click="showSettings = true">
+          <Icon name="settings" :size="14" /> 设置
+        </div>
       </aside>
 
       <main class="studio">
@@ -66,7 +66,9 @@
 
         <div class="reqs">
           <div class="req" :class="{ todo: !apiKeyReady }" @click="showApi = true">
-            <span class="num" :class="{ done: apiKeyReady }">{{ apiKeyReady ? "✓" : "1" }}</span>
+            <span class="num" :class="{ done: apiKeyReady }">
+              <Icon :name="apiKeyReady ? 'check' : 'key'" :size="14" />
+            </span>
             <div class="txt">
               <div class="k">API Key</div>
               <div class="v">{{ apiKeyReady ? apiSummary : "尚未配置，点击填写" }}</div>
@@ -75,7 +77,9 @@
           </div>
 
           <div class="req" :class="{ todo: !selectedPlatform }">
-            <span class="num" :class="{ done: !!selectedPlatform }">{{ selectedPlatform ? "✓" : "2" }}</span>
+            <span class="num" :class="{ done: !!selectedPlatform }">
+              <Icon :name="selectedPlatform ? 'check' : 'book'" :size="14" />
+            </span>
             <div class="txt">
               <div class="k">平台</div>
               <div class="v">{{ selectedPlatform ? platformName(selectedPlatform) : "在左侧选择平台" }}</div>
@@ -83,7 +87,9 @@
           </div>
 
           <div class="req" :class="{ todo: !selectedAccount }" @click="selectedPlatform && (showAddAccount = !visibleAccounts.length)">
-            <span class="num" :class="{ done: !!selectedAccount }">{{ selectedAccount ? "✓" : "3" }}</span>
+            <span class="num" :class="{ done: !!selectedAccount }">
+              <Icon :name="selectedAccount ? 'check' : 'user'" :size="14" />
+            </span>
             <div class="txt">
               <div class="k">账号</div>
               <div class="v">{{ accountLabel || "在左侧选择或添加账号" }}</div>
@@ -91,7 +97,9 @@
           </div>
 
           <div class="req" :class="{ todo: !link.trim() }">
-            <span class="num" :class="{ done: !!link.trim() }">{{ link.trim() ? "✓" : "4" }}</span>
+            <span class="num" :class="{ done: !!link.trim() }">
+              <Icon :name="link.trim() ? 'check' : 'link'" :size="14" />
+            </span>
             <div class="txt link">
               <div class="k">作业</div>
               <input v-model="link" placeholder="粘贴作业链接" />
@@ -124,7 +132,10 @@
       <section class="browser" :class="{ collapsed }">
         <div class="browser-bar">
           <span v-if="!collapsed">浏览器</span>
-          <button class="collapse" @click="toggleBrowser">{{ collapsed ? "‹" : "收起 ›" }}</button>
+          <button class="collapse" @click="toggleBrowser">
+            <template v-if="collapsed"><Icon name="chevron-left" :size="14" /></template>
+            <template v-else>收起 <Icon name="chevron-right" :size="13" /></template>
+          </button>
         </div>
         <div v-show="!collapsed" ref="browserHost" class="browser-host">
           <span>账号页面在这里打开</span>
@@ -193,6 +204,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { ElMessage } from "element-plus";
 import { backend } from "./lib/backend";
 import { canStart, PLATFORMS, platformById } from "./lib/platforms";
+import Icon from "./components/Icon.vue";
 import type { Task } from "./api";
 
 type Account = { id: string; name: string; platform: string };
@@ -248,6 +260,11 @@ const ready = computed(() =>
 
 function platformName(id: string): string {
   return platformById(id)?.name ?? id;
+}
+function platformIcon(id: string): string {
+  if (id === "qingline") return "book";
+  if (id === "custom") return "globe";
+  return "monitor";
 }
 function shortUrl(url: string): string {
   return url.replace(/^https?:\/\//, "").slice(0, 18);
@@ -406,7 +423,6 @@ body {
   width: 230px; flex: none; background: #f2f2f4; border-right: 1px solid #e3e3e6;
   padding: 14px 10px; display: flex; flex-direction: column; gap: 4px; overflow: auto;
 }
-.brand { font-size: 14px; font-weight: 650; padding: 4px 8px 12px; }
 .section { margin-bottom: 6px; }
 .section-title { font-size: 11px; letter-spacing: .04em; color: #86868b; font-weight: 600; padding: 8px 8px 4px; }
 .row { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; font-size: 13px; cursor: default; }
@@ -415,13 +431,15 @@ body {
 .row.muted { color: #b0b0b5; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: #c7c7cc; flex: none; }
 .dot.on { background: #34c759; }
+.row-icon { color: #8e8e93; }
+.row.active .row-icon { color: #0071e3; }
 .row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-sub { margin-left: auto; font-size: 11px; color: #8e8e93; }
 .search { display: flex; align-items: center; gap: 6px; margin: 4px 6px 8px; padding: 5px 8px; background: #fff; border: 1px solid #dcdce0; border-radius: 8px; font-size: 12px; color: #8e8e93; }
 .search input { border: none; outline: none; background: transparent; font-size: 12.5px; width: 100%; }
 .empty { font-size: 12px; color: #a0a0a5; padding: 4px 10px; }
-.add { font-size: 12.5px; color: #0071e3; padding: 7px 8px; cursor: default; }
-.sidebar-footer { margin-top: auto; padding: 10px 8px; font-size: 12.5px; color: #6e6e73; cursor: default; }
+.add { font-size: 12.5px; color: #0071e3; padding: 7px 8px; cursor: default; display: flex; align-items: center; gap: 5px; }
+.sidebar-footer { margin-top: auto; padding: 10px 8px; font-size: 12.5px; color: #6e6e73; cursor: default; display: flex; align-items: center; gap: 6px; }
 
 .studio { flex: 1; padding: 26px 30px; overflow: auto; min-width: 0; }
 .studio h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.01em; }
@@ -454,7 +472,7 @@ body {
 .browser { flex: none; width: 300px; background: #1d1d1f; color: #8e8e93; display: flex; flex-direction: column; border-left: 1px solid #d2d2d7; transition: width .18s ease; }
 .browser.collapsed { width: 40px; }
 .browser-bar { height: 34px; display: flex; align-items: center; padding: 0 10px; border-bottom: 1px solid #333; font-size: 11.5px; }
-.collapse { margin-left: auto; background: transparent; border: none; color: #0a84ff; font-size: 12px; }
+.collapse { margin-left: auto; background: transparent; border: none; color: #0a84ff; font-size: 12px; display: flex; align-items: center; gap: 2px; }
 .browser-host { flex: 1; display: grid; place-items: center; font-size: 12px; }
 .api-form { display: flex; flex-direction: column; gap: 8px; }
 .api-form label { font-size: 12px; color: #6e6e73; }
