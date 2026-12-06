@@ -195,6 +195,7 @@ async function ensureAccountView(accountId: string, url: string): Promise<Electr
     mainWindow.contentView.addChildView(view);
   }
   activeView = view;
+  view.webContents.setZoomFactor(browserZoom);
   if (browserVisible) {
     mainWindow.contentView.addChildView(view);
     view.setBounds(browserBounds);
@@ -219,6 +220,11 @@ function wireBrowserEvents(view: Electron.WebContentsView): void {
   const send = () => mainWindow?.webContents.send("browser:url", view.webContents.getURL());
   view.webContents.on("did-navigate", send);
   view.webContents.on("did-navigate-in-page", send);
+  // Chromium restores per-origin zoom on navigation, so re-assert the
+  // viewport-derived factor after each page load.
+  view.webContents.on("did-finish-load", () => {
+    view.webContents.setZoomFactor(browserZoom);
+  });
 }
 
 ipcMain.on("browser:navigate", (_event, url: string) => {
@@ -238,6 +244,7 @@ ipcMain.on("browser:step", (_event, action: "back" | "forward" | "reload") => {
 });
 
 let browserVisible = false;
+let browserZoom = 1;
 
 ipcMain.on("browser:visible", (_event, visible: boolean) => {
   browserVisible = visible;
@@ -245,13 +252,15 @@ ipcMain.on("browser:visible", (_event, visible: boolean) => {
   if (visible) {
     mainWindow.contentView.addChildView(activeView);
     activeView.setBounds(browserBounds);
+    activeView.webContents.setZoomFactor(browserZoom);
   } else {
     mainWindow.contentView.removeChildView(activeView);
   }
 });
 
 ipcMain.on("browser:zoom", (_event, factor: number) => {
-  activeView?.webContents.setZoomFactor(Math.min(2, Math.max(0.5, factor)));
+  browserZoom = Math.min(5, Math.max(0.05, factor));
+  activeView?.webContents.setZoomFactor(browserZoom);
 });
 
 ipcMain.handle("browser:state", () => ({

@@ -455,10 +455,14 @@ const renameTarget = ref<Account | null>(null);
 const renameName = ref("");
 const renameError = ref("");
 const collapsed = ref(false);
-const browserWidth = ref(Number(localStorage.getItem("exam-console-browser-width")) || 360);
+const browserWidth = ref(
+  Number(localStorage.getItem("exam-console-browser-width")) ||
+    Math.round(Math.min(720, Math.max(420, window.innerWidth * 0.45))),
+);
 const browserHost = ref<HTMLElement | null>(null);
 const address = ref("");
 const zoomPercent = ref(100);
+const manualZoom = ref(1);
 let removeUrlListener: (() => void) | undefined;
 
 const settings = reactive({
@@ -659,7 +663,7 @@ function floatingOpen(): boolean {
 function updateBrowserVisibility(): void {
   const hidden = anyDialog.value || overlayOpen() || floatingOpen();
   (window as any).examConsole?.setBrowserVisible?.(!hidden);
-  if (!hidden) setTimeout(() => { reportBounds(); applyViewport(); }, 0);
+  if (!hidden) setTimeout(reportBounds, 0);
 }
 
 watch(anyDialog, () => updateBrowserVisibility());
@@ -884,8 +888,8 @@ function step(action: "back" | "forward" | "reload"): void {
 
 function zoom(delta: number): void {
   if (viewportMode.value !== "fit") return;
-  zoomPercent.value = Math.min(200, Math.max(50, zoomPercent.value + delta));
-  (window as any).examConsole?.setBrowserZoom?.(zoomPercent.value / 100);
+  manualZoom.value = Math.min(2, Math.max(0.5, manualZoom.value + delta / 100));
+  applyViewport();
 }
 
 function startResize(event: MouseEvent): void {
@@ -939,36 +943,50 @@ function toggleOrientation(): void {
     viewportOrientation.value = viewportOrientation.value === "portrait" ? "landscape" : "portrait";
     localStorage.setItem("exam-console-viewport-orientation", viewportOrientation.value);
   }
-  fitPanelToViewport();
+  refreshViewport();
 }
 
 function applyViewport(): void {
-  const size = viewportSize();
-  if (!size) {
-    zoomPercent.value = 100;
-    (window as any).examConsole?.setBrowserZoom?.(1);
+  const el = browserHost.value;
+  if (collapsed.value || !el) {
+    (window as any).examConsole?.setBrowserBounds?.({ x: 0, y: 0, width: 0, height: 0 });
     return;
   }
-  const rect = browserHost.value?.getBoundingClientRect();
-  if (!rect || rect.width < 10 || rect.height < 10) return;
-  const scale = Math.min(rect.width / size[0], rect.height / size[1], 1);
-  zoomPercent.value = Math.round(scale * 100);
-  (window as any).examConsole?.setBrowserZoom?.(scale);
+  const rect = el.getBoundingClientRect();
+  if (rect.width < 2 || rect.height < 2) return;
+
+  const size = viewportSize();
+  let x = rect.left;
+  let y = rect.top;
+  let width = rect.width;
+  let height = rect.height;
+  let zoom = manualZoom.value;
+
+  if (size) {
+    // Lay the page out at the chosen size: shrink the native view to the
+    // scaled size and center it, leaving the stage's blank area around it.
+    const scale = Math.min(1, rect.width / size[0], rect.height / size[1]);
+    width = size[0] * scale;
+    height = size[1] * scale;
+    x = rect.left + (rect.width - width) / 2;
+    y = rect.top + (rect.height - height) / 2;
+    zoom = scale;
+    zoomPercent.value = Math.round(scale * 100);
+  } else {
+    zoomPercent.value = Math.round(manualZoom.value * 100);
+  }
+
+  (window as any).examConsole?.setBrowserZoom?.(zoom);
+  (window as any).examConsole?.setBrowserBounds?.({
+    x: Math.round(x),
+    y: Math.round(y),
+    width: Math.round(width),
+    height: Math.round(height),
+  });
 }
 
-function fitPanelToViewport(): void {
-  const size = viewportSize();
-  if (!size) return;
-  // Keep the studio usable: subtract the sidebar and a minimum studio width
-  // before letting the browser panel grow.
-  const maxWidth = Math.min(
-    1200,
-    window.innerWidth * 0.62,
-    window.innerWidth - 230 - 400,
-  );
-  browserWidth.value = Math.round(Math.min(Math.max(360, maxWidth), Math.max(360, size[0])));
-  collapsed.value = false;
-  setTimeout(() => { reportBounds(); applyViewport(); }, 0);
+function refreshViewport(): void {
+  setTimeout(applyViewport, 0);
 }
 
 function onViewportChange(value: string): void {
@@ -985,7 +1003,7 @@ function onViewportChange(value: string): void {
     localStorage.setItem("exam-console-viewport-orientation", viewportOrientation.value);
   }
   localStorage.setItem("exam-console-viewport-mode", value);
-  fitPanelToViewport();
+  refreshViewport();
 }
 
 function applyCustomViewport(): void {
@@ -996,24 +1014,16 @@ function applyCustomViewport(): void {
   localStorage.setItem("exam-console-viewport-w", String(viewportWidth.value));
   localStorage.setItem("exam-console-viewport-h", String(viewportHeight.value));
   showViewport.value = false;
-  fitPanelToViewport();
+  refreshViewport();
 }
 
 function toggleBrowser(): void {
   collapsed.value = !collapsed.value;
-  setTimeout(() => { reportBounds(); applyViewport(); }, 0);
+  refreshViewport();
 }
 
 function reportBounds(): void {
-  window.setTimeout(() => applyViewport(), 0);
-  const el = browserHost.value;
-  const rect = el ? el.getBoundingClientRect() : null;
-  (window as any).examConsole?.setBrowserBounds?.({
-    x: rect && !collapsed.value ? Math.round(rect.left) : 0,
-    y: rect && !collapsed.value ? Math.round(rect.top) : 0,
-    width: rect && !collapsed.value ? Math.round(rect.width) : 0,
-    height: rect && !collapsed.value ? Math.round(rect.height) : 0,
-  });
+  applyViewport();
 }
 
 watch([selectedAccount, selectedPlatform], async ([accountId]) => {
@@ -1047,10 +1057,12 @@ onMounted(async () => {
     address.value = url;
   });
   applyTheme();
-  fitPanelToViewport();
   const state = await (window as any).examConsole?.getBrowserState?.();
   if (state?.url) address.value = state.url;
-  if (state?.zoom) zoomPercent.value = Math.round(state.zoom * 100);
+  if (state?.zoom && !viewportSize()) {
+    manualZoom.value = Math.min(2, Math.max(0.5, state.zoom));
+  }
+  applyViewport();
   timer = window.setInterval(() => {
     loadTasks().catch(() => undefined);
   }, 2000);
