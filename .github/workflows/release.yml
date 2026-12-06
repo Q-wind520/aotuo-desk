@@ -67,10 +67,6 @@ jobs:
     needs: publish-github
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-          merge-multiple: true
       - name: Publish to Gitee
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
@@ -80,16 +76,15 @@ jobs:
         run: |
           set -e
           if [ -z "${GITEE_TOKEN:-}" ]; then echo "Gitee token not configured, skipping"; exit 0; fi
-          body="奥托作业台 ${TAG}"
-          response=$(curl -s -X POST "https://gitee.com/api/v5/repos/${GITEE_OWNER}/${GITEE_REPO}/releases" \
+          body="奥托作业台 ${TAG}
+
+下载（GitHub Releases）：
+https://github.com/Q-wind520/aotuo-desk-releases/releases/tag/${TAG}
+
+Gitee 不直接托管大文件，请从上面的链接下载。"
+          curl -s -X POST "https://gitee.com/api/v5/repos/${GITEE_OWNER}/${GITEE_REPO}/releases" \
             --data-urlencode "access_token=${GITEE_TOKEN}" \
             --data-urlencode "tag_name=${TAG}" \
-            --data-urlencode "name=${TAG}" \
+            --data-urlencode "name=奥托作业台 ${TAG}" \
             --data-urlencode "target_commitish=master" \
-            --data-urlencode "body=${body}")
-          id=$(echo "$response" | python3 -c "import json,sys; print(json.load(sys.stdin).get('id',''))")
-          if [ -z "$id" ]; then echo "$response"; exit 1; fi
-          for file in artifacts/*; do
-            curl -s -X POST "https://gitee.com/api/v5/repos/${GITEE_OWNER}/${GITEE_REPO}/releases/${id}/attach_files" \
-              -F "file=@${file}" || true
-          done
+            --data-urlencode "body=${body}" || true
