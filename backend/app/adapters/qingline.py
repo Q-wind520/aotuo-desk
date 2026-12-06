@@ -79,7 +79,26 @@ class QinglineAdapter:
                 out.append(info)
         return out
 
+    async def _goto(self, driver, ref: dict) -> None:
+        try:
+            index = int(ref.get("external_id", "0")) - 1
+        except (TypeError, ValueError):
+            return
+        await self._click(
+            driver,
+            f"""
+            (() => {{
+              const el = document.querySelectorAll('.ques_num_list li')[{index}];
+              if (!el) return '';
+              const r = el.getBoundingClientRect();
+              return JSON.stringify({{x:r.x,y:r.y,width:r.width,height:r.height}});
+            }})()
+            """,
+        )
+        await asyncio.sleep(0.4)
+
     async def answer(self, driver, ref: dict, values: list[str]) -> None:
+        await self._goto(driver, ref)
         if ref.get("type") in (1, 3):
             await self._click(
                 driver,
@@ -109,6 +128,7 @@ class QinglineAdapter:
             await driver.type_text(value)
 
     async def verify(self, driver, ref: dict, values: list[str]) -> bool:
+        await self._goto(driver, ref)
         raw = await driver.evaluate(
             """
             (() => {

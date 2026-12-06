@@ -15,18 +15,14 @@ class Stub:
 
 
 @pytest.mark.asyncio
-async def test_multi_choice_clicks_each_option(monkeypatch):
+async def test_multi_choice_clears_and_clicks_each_option():
     driver = Stub()
     adapter = YuketangAdapter()
-    calls = {"n": 0}
-
-    async def fake_rect(driver, expr):
-        calls["n"] += 1
-        return {"x": 1, "y": 1, "width": 2, "height": 2}
-
-    monkeypatch.setattr(adapter, "_rect", fake_rect)
-    await adapter.answer(driver, {"type": 2}, ["A", "B"])
-    assert calls["n"] == 2
+    await adapter.answer(driver, {"type": 2, "external_id": "q2"}, ["A", "B"])
+    checkbox_calls = [op[1] for op in driver.ops if op[0] == "eval" and "checkbox" in op[1]]
+    assert len(checkbox_calls) == 3
+    assert any('"A"' in expr for expr in checkbox_calls)
+    assert any('"B"' in expr for expr in checkbox_calls)
 
 
 @pytest.mark.asyncio

@@ -17,6 +17,14 @@ JSON.stringify([...document.querySelectorAll('.exercise-item')].map((el, i) => {
 """
 
 
+def _item(ref: dict) -> str:
+    want = json.dumps(str(ref.get("external_id", "")))
+    return f"""
+    const item = [...document.querySelectorAll('.exercise-item')]
+      .find((el) => String(((el.__vue__ || {{}}).item || {{}}).problem_id) === {want});
+    """
+
+
 class YuketangAdapter:
     platform = "yuketang"
     url_patterns = ("changjiang.yuketang.cn", "changjiang-exam.yuketang.cn")
@@ -53,7 +61,9 @@ class YuketangAdapter:
                 driver,
                 f"""
                 (() => {{
-                  const el = [...document.querySelectorAll('.exercise-item input[type=radio]')]
+                  {_item(ref)}
+                  if (!item) return 'null';
+                  const el = [...item.querySelectorAll('input[type=radio]')]
                     .find((i) => i.value === {json.dumps(values[0])});
                   if (!el) return 'null';
                   const r = el.getBoundingClientRect();
@@ -64,29 +74,39 @@ class YuketangAdapter:
             return
         if ptype == 2:
             await driver.evaluate(
-                "[...document.querySelectorAll('.exercise-item input[type=checkbox]')].forEach((i) => { if (i.checked) i.click(); })"
+                f"""
+                (() => {{
+                  {_item(ref)}
+                  if (!item) return 'no-item';
+                  [...item.querySelectorAll('input[type=checkbox]')].forEach((i) => {{ if (i.checked) i.click(); }});
+                  return 'cleared';
+                }})()
+                """
             )
             await asyncio.sleep(0.3)
             for value in values:
-                expr = f"""
-                (() => {{
-                  const el = [...document.querySelectorAll('.exercise-item input[type=checkbox]')]
-                    .find((i) => i.value === {json.dumps(value)});
-                  if (!el) return 'null';
-                  el.click();
-                  const r = el.getBoundingClientRect();
-                  return JSON.stringify({{x:r.x,y:r.y,width:r.width,height:r.height}});
-                }})()
-                """
-                box = await self._rect(driver, expr)
+                await driver.evaluate(
+                    f"""
+                    (() => {{
+                      {_item(ref)}
+                      if (!item) return 'no-item';
+                      const el = [...item.querySelectorAll('input[type=checkbox]')]
+                        .find((i) => i.value === {json.dumps(value)});
+                      if (el && !el.checked) el.click();
+                      return 'ok';
+                    }})()
+                    """
+                )
                 await asyncio.sleep(0.35)
             return
         if ptype == 4:
             await driver.evaluate(
                 f"""
                 (() => {{
+                  {_item(ref)}
+                  if (!item) return 'no-item';
                   const vals = {json.dumps(values, ensure_ascii=False)};
-                  const ins = [...document.querySelectorAll('.exercise-item input.blank-item-dynamic')];
+                  const ins = [...item.querySelectorAll('input.blank-item-dynamic')];
                   ins.forEach((inp, i) => {{
                     if (i >= vals.length) return;
                     inp.focus();
@@ -105,9 +125,11 @@ class YuketangAdapter:
             await driver.evaluate(
                 f"""
                 (() => {{
-                  const vm = document.querySelector('.exercise-item').__vue__;
+                  {_item(ref)}
+                  if (!item) return 'no-item';
+                  const vm = item.__vue__;
                   if (!vm) return 'no-vm';
-                  const fr = vm.$el.querySelector('iframe[src*="ueditor"]');
+                  const fr = item.querySelector('iframe[src*="ueditor"]');
                   if (fr) {{
                     const uid = /uid=(\\d+)/.exec(fr.src)[1];
                     const ed = (window.UE.instants || {{}})['ueditorInstant' + uid];
@@ -122,7 +144,14 @@ class YuketangAdapter:
 
     async def verify(self, driver, ref: dict, values: list[str]) -> bool:
         raw = await driver.evaluate(
-            "JSON.stringify((document.querySelector('.exercise-item').__vue__ || {}).item?.result ?? null)"
+            f"""
+            (() => {{
+              {_item(ref)}
+              if (!item) return 'null';
+              const vm = item.__vue__;
+              return JSON.stringify(vm ? vm.item.result ?? null : null);
+            }})()
+            """
         )
         try:
             result = json.loads(raw or "null")

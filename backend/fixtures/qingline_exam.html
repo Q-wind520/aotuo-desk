@@ -25,11 +25,21 @@
         <div class="stem">中国的首都是____</div>
         <div class="ques_options"><input class="blank-item-dynamic" type="text" /></div>`;
       const box = document.getElementById("qbox");
-      box.innerHTML = q1;
-      document.querySelectorAll(".ques_num_list li").forEach((li) => {
-        li.addEventListener("click", () => {
-          box.innerHTML = li.dataset.i === "1" ? q1 : q2;
+      const state = { 1: "", 2: "" };
+      function render(i) {
+        box.innerHTML = i === "1" ? q1 : q2;
+        box.querySelectorAll("input").forEach((inp) => {
+          if (inp.type === "radio") inp.checked = inp.value === state[i];
+          else {
+            inp.value = state[i];
+            inp.addEventListener("input", () => (state[i] = inp.value));
+          }
+          if (inp.type === "radio") inp.addEventListener("change", () => (state[i] = inp.value));
         });
+      }
+      render(1);
+      document.querySelectorAll(".ques_num_list li").forEach((li) => {
+        li.addEventListener("click", () => render(li.dataset.i));
       });
       document.querySelector(".submit-btn").addEventListener("click", () => {
         document.querySelector(".ant-modal-wrap").style.display = "block";
