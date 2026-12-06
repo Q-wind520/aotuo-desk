@@ -9,7 +9,8 @@
     "test:unit": "vitest run",
     "test": "npm run test:unit && (cd backend && ../.venv/bin/python -m pytest -q)",
     "smoke": ".venv/bin/python scripts/cdp_smoke.py --setup-account --url file://$PWD/scripts/fixture.html",
-    "e2e:fixture": ".venv/bin/python scripts/e2e_fixture.py"
+    "e2e:fixture": ".venv/bin/python scripts/e2e_fixture.py",
+    "dry-run": ".venv/bin/python scripts/platform_dry_run.py"
   },
   "dependencies": {
     "element-plus": "^2.8.8",
