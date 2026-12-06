@@ -45,7 +45,9 @@ const form = reactive({ name: "", platform: "qingline" });
 
 async function refresh(): Promise<void> {
   const api = (window as any).examConsole;
-  if (api?.listAccounts) accounts.value = await api.listAccounts();
+  if (!api?.listAccounts) return;
+  const rows: Account[] = await api.listAccounts();
+  accounts.value = rows.map((row) => ({ ...row, url: PLATFORM_URL[row.platform] ?? "" }));
 }
 
 async function add(): Promise<void> {
