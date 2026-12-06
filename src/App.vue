@@ -72,75 +72,94 @@
       </aside>
 
       <main class="studio">
-        <h1>新建任务</h1>
-        <p class="lead">四项条件就绪即可开始，顺序随意。</p>
+        <section class="compose">
+          <h1>新建任务</h1>
+          <p class="lead">四项条件就绪即可开始，顺序随意。</p>
 
-        <div class="reqs">
-          <div class="req" :class="{ todo: !apiKeyReady }" @click="showApi = true">
-            <span class="num" :class="{ done: apiKeyReady }">
-              <Icon :name="apiKeyReady ? 'check' : 'key'" :size="14" />
-            </span>
-            <div class="txt">
-              <div class="k">API Key</div>
-              <div class="v">{{ apiKeyReady ? apiSummary : "尚未配置，点击填写" }}</div>
+          <div class="reqs">
+            <div class="req" :class="{ todo: !apiKeyReady }" @click="showApi = true">
+              <span class="num" :class="{ done: apiKeyReady }">
+                <Icon :name="apiKeyReady ? 'check' : 'key'" :size="14" />
+              </span>
+              <div class="txt">
+                <div class="k">API Key</div>
+                <div class="v">{{ apiKeyReady ? apiSummary : "尚未配置，点击填写" }}</div>
+              </div>
+              <span class="act">{{ apiKeyReady ? "更换" : "填写" }}</span>
             </div>
-            <span class="act">{{ apiKeyReady ? "更换" : "填写" }}</span>
-          </div>
 
-          <div class="req" :class="{ todo: !selectedPlatform }">
-            <span class="num" :class="{ done: !!selectedPlatform }">
-              <Icon :name="selectedPlatform ? 'check' : 'book'" :size="14" />
-            </span>
-            <div class="txt">
-              <div class="k">平台</div>
-              <div class="v">{{ selectedPlatform ? platformName(selectedPlatform) : "在左侧选择平台" }}</div>
+            <div class="req" :class="{ todo: !selectedPlatform }">
+              <span class="num" :class="{ done: !!selectedPlatform }">
+                <Icon :name="selectedPlatform ? 'check' : 'book'" :size="14" />
+              </span>
+              <div class="txt">
+                <div class="k">平台</div>
+                <div class="v">{{ selectedPlatform ? platformName(selectedPlatform) : "在左侧选择平台" }}</div>
+              </div>
+            </div>
+
+            <div class="req" :class="{ todo: !selectedAccount }" @click="!selectedAccount && openAddAccount()">
+              <span class="num" :class="{ done: !!selectedAccount }">
+                <Icon :name="selectedAccount ? 'check' : 'user'" :size="14" />
+              </span>
+              <div class="txt">
+                <div class="k">账号</div>
+                <div class="v">{{ accountLabel || "在左侧选择或添加账号" }}</div>
+              </div>
+            </div>
+
+            <div class="req" :class="{ todo: !link.trim() }">
+              <span class="num" :class="{ done: !!link.trim() }">
+                <Icon :name="link.trim() ? 'check' : 'link'" :size="14" />
+              </span>
+              <div class="txt link">
+                <div class="k">作业</div>
+                <input v-model="link" placeholder="粘贴作业链接，或从右侧浏览器取当前页" />
+              </div>
+              <span class="act" @click="useCurrentPage">取当前页</span>
             </div>
           </div>
 
-          <div class="req" :class="{ todo: !selectedAccount }" @click="!selectedAccount && openAddAccount()">
-            <span class="num" :class="{ done: !!selectedAccount }">
-              <Icon :name="selectedAccount ? 'check' : 'user'" :size="14" />
-            </span>
-            <div class="txt">
-              <div class="k">账号</div>
-              <div class="v">{{ accountLabel || "在左侧选择或添加账号" }}</div>
+          <div class="startbar">
+            <span class="mode">提交方式</span>
+            <el-select v-model="mode" size="small" style="width: 118px">
+              <el-option label="答完确认" value="confirm" />
+              <el-option label="全自动" value="auto" />
+              <el-option label="混合" value="hybrid" />
+            </el-select>
+            <button class="start" :disabled="!ready" @click="start">开始</button>
+          </div>
+          <div class="hint" v-if="!ready">四项条件齐备后「开始」可用</div>
+        </section>
+
+        <aside class="inspector">
+          <div class="panel">
+            <div class="panel-head">
+              <span>当前任务</span>
+              <span class="panel-state" v-if="selectedTask">{{ selectedTaskStatus }}</span>
             </div>
-          </div>
-
-          <div class="req" :class="{ todo: !link.trim() }">
-            <span class="num" :class="{ done: !!link.trim() }">
-              <Icon :name="link.trim() ? 'check' : 'link'" :size="14" />
-            </span>
-            <div class="txt link">
-              <div class="k">作业</div>
-              <input v-model="link" placeholder="粘贴作业链接，或从右侧浏览器取当前页" />
+            <div class="panel-empty" v-if="!selectedTask">
+              还没有任务。<br />填好左侧四项后点「开始」，答题进度和日志会出现在这里。
             </div>
-            <span class="act" @click="useCurrentPage">取当前页</span>
+            <template v-else>
+              <div class="panel-row"><span>状态</span><b>{{ selectedTaskStatus }}</b></div>
+              <div class="panel-row"><span>进度</span><b>{{ selectedTaskProgress }}</b></div>
+              <div class="logs" v-if="logs.length">
+                <div v-for="(line, i) in logs" :key="i" class="log-line">
+                  <span class="log-step">{{ line.step }}</span>
+                  <span class="log-level" :class="line.level">{{ line.level }}</span>
+                  <span class="log-detail">{{ line.detail }}</span>
+                </div>
+              </div>
+              <div class="panel-empty small" v-else>暂无日志</div>
+            </template>
           </div>
-        </div>
-
-        <div class="startbar">
-          <span class="mode">提交方式</span>
-          <el-select v-model="mode" size="small" style="width: 118px">
-            <el-option label="答完确认" value="confirm" />
-            <el-option label="全自动" value="auto" />
-            <el-option label="混合" value="hybrid" />
-          </el-select>
-          <button class="start" :disabled="!ready" @click="start">开始</button>
-        </div>
-        <div class="hint" v-if="!ready">四项条件齐备后「开始」可用</div>
-
-        <div class="logs" v-if="logs.length">
-          <div class="logs-title">运行日志</div>
-          <div v-for="(line, i) in logs" :key="i" class="log-line">
-            <span class="log-step">{{ line.step }}</span>
-            <span class="log-level" :class="line.level">{{ line.level }}</span>
-            <span class="log-detail">{{ line.detail }}</span>
-          </div>
-        </div>
+        </aside>
       </main>
 
-      <section class="browser" :class="{ collapsed }">
+      <div class="resizer" :class="{ hidden: collapsed }" @mousedown="startResize"></div>
+
+      <section class="browser" :class="{ collapsed }" :style="{ width: collapsed ? '40px' : browserWidth + 'px' }">
         <div class="browser-bar">
           <template v-if="!collapsed">
             <button class="navbtn" @click="step('back')" title="后退">
@@ -294,6 +313,7 @@ const renameTarget = ref<Account | null>(null);
 const renameName = ref("");
 const renameError = ref("");
 const collapsed = ref(false);
+const browserWidth = ref(Number(localStorage.getItem("exam-console-browser-width")) || 360);
 const browserHost = ref<HTMLElement | null>(null);
 const address = ref("");
 const zoomPercent = ref(100);
@@ -319,6 +339,14 @@ const visibleAccounts = computed(() => {
 const accountLabel = computed(() => {
   const account = accounts.value.find((a) => a.id === selectedAccount.value);
   return account ? `${account.name} · ${platformName(account.platform)}` : "";
+});
+const selectedTaskStatus = computed(() => {
+  const task = tasks.value.find((t) => t.id === selectedTask.value);
+  return task ? task.status : "";
+});
+const selectedTaskProgress = computed(() => {
+  const task = tasks.value.find((t) => t.id === selectedTask.value);
+  return task ? `${task.progress}` : "";
 });
 const ready = computed(() =>
   canStart({
@@ -558,6 +586,23 @@ function zoom(delta: number): void {
   (window as any).examConsole?.setBrowserZoom?.(zoomPercent.value / 100);
 }
 
+function startResize(event: MouseEvent): void {
+  event.preventDefault();
+  const move = (e: MouseEvent) => {
+    const width = Math.min(640, Math.max(260, window.innerWidth - e.clientX));
+    browserWidth.value = Math.round(width);
+    reportBounds();
+  };
+  const up = () => {
+    localStorage.setItem("exam-console-browser-width", String(browserWidth.value));
+    window.removeEventListener("mousemove", move);
+    window.removeEventListener("mouseup", up);
+    reportBounds();
+  };
+  window.addEventListener("mousemove", move);
+  window.addEventListener("mouseup", up);
+}
+
 function toggleBrowser(): void {
   collapsed.value = !collapsed.value;
   setTimeout(reportBounds, 0);
@@ -586,6 +631,9 @@ onMounted(async () => {
   removeUrlListener = (window as any).examConsole?.onBrowserUrl?.((url: string) => {
     address.value = url;
   });
+  const state = await (window as any).examConsole?.getBrowserState?.();
+  if (state?.url) address.value = state.url;
+  if (state?.zoom) zoomPercent.value = Math.round(state.zoom * 100);
   timer = window.setInterval(() => {
     loadTasks().catch(() => undefined);
   }, 2000);
@@ -633,7 +681,19 @@ body {
 .add { font-size: 12.5px; color: #0071e3; padding: 7px 8px; cursor: default; display: flex; align-items: center; gap: 5px; }
 .sidebar-footer { margin-top: auto; padding: 10px 8px; font-size: 12.5px; color: #6e6e73; cursor: default; display: flex; align-items: center; gap: 6px; }
 
-.studio { flex: 1; padding: 26px 30px; overflow: auto; min-width: 0; }
+.studio { flex: 1; padding: 26px 30px; overflow: auto; min-width: 0; display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+.compose { flex: 1 1 420px; min-width: 280px; max-width: 680px; }
+.inspector { flex: 1 1 320px; min-width: 260px; }
+.panel { background: #fff; border: 1px solid #e2e2e6; border-radius: 12px; padding: 14px 16px; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #86868b; margin-bottom: 10px; }
+.panel-state { color: #0071e3; }
+.panel-empty { font-size: 12.5px; line-height: 1.8; color: #8e8e93; }
+.panel-empty.small { font-size: 12px; }
+.panel-row { display: flex; justify-content: space-between; font-size: 13px; padding: 5px 0; border-bottom: 1px solid #f0f0f2; }
+.panel-row b { font-weight: 500; }
+.resizer { width: 5px; flex: none; cursor: col-resize; background: transparent; }
+.resizer:hover { background: #d6d6dc; }
+.resizer.hidden { display: none; }
 .studio h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.01em; }
 .lead { margin: 6px 0 20px; font-size: 13px; color: #6e6e73; }
 .reqs { display: flex; flex-direction: column; gap: 10px; max-width: 620px; }
@@ -652,7 +712,7 @@ body {
 .start:disabled { background: #b9b9bf; }
 .hint { margin-top: 8px; max-width: 620px; text-align: right; font-size: 11.5px; color: #8e8e93; }
 
-.logs { margin-top: 20px; max-width: 620px; background: #fff; border: 1px solid #e2e2e6; border-radius: 12px; padding: 10px 14px; max-height: 200px; overflow: auto; }
+.logs { margin-top: 10px; max-height: 340px; overflow: auto; }
 .logs-title { font-size: 12px; color: #86868b; margin-bottom: 6px; }
 .log-line { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11.5px; line-height: 1.8; }
 .log-step { display: inline-block; width: 66px; color: #909399; }
@@ -661,7 +721,7 @@ body {
 .log-level.warning { color: #ff9500; }
 .log-detail { color: #3a3a3c; }
 
-.browser { flex: none; width: 380px; background: #1d1d1f; color: #8e8e93; display: flex; flex-direction: column; border-left: 1px solid #d2d2d7; transition: width .18s ease; }
+.browser { flex: none; background: #1d1d1f; color: #8e8e93; display: flex; flex-direction: column; border-left: 1px solid #d2d2d7; transition: width .18s ease; }
 .browser.collapsed { width: 40px; }
 .browser-bar { height: 38px; display: flex; align-items: center; gap: 4px; padding: 0 8px; border-bottom: 1px solid #333; }
 .navbtn { background: transparent; border: none; color: #d1d1d6; padding: 2px; display: grid; place-items: center; }
