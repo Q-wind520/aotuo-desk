@@ -229,13 +229,24 @@
           <button class="navbtn" title="切换横竖屏" @click="toggleOrientation">
             <Icon name="rotate" :size="13" />
           </button>
-          <span class="size-label">{{ viewportLabel }}</span>
-          <div class="zoom" v-if="viewportMode === 'fit'">
-            <button class="navbtn" @click="zoom(-10)"><Icon name="minus" :size="12" /></button>
-            <span class="zoom-label">{{ zoomPercent }}%</span>
-            <button class="navbtn" @click="zoom(10)"><Icon name="plus" :size="12" /></button>
+          <span class="size-label">
+            {{ viewportLabel }}<template v-if="viewportSize()"> · {{ previewPercent }}%</template>
+          </span>
+          <div class="zoom">
+            <button class="navbtn" title="缩小" @click="zoomStep(-1)">
+              <Icon name="minus" :size="12" />
+            </button>
+            <button
+              class="zoom-reset"
+              :title="zoomLevel === 0 ? '页面缩放 100%' : '恢复 100%'"
+              @click="resetZoom"
+            >
+              {{ pageZoomPercent }}%
+            </button>
+            <button class="navbtn" title="放大" @click="zoomStep(1)">
+              <Icon name="plus" :size="12" />
+            </button>
           </div>
-          <span class="zoom-label" v-else>{{ zoomPercent }}%</span>
         </div>
         <div v-show="!collapsed" ref="browserHost" class="browser-host">
           <span>账号页面在这里打开</span>
@@ -461,9 +472,18 @@ const browserWidth = ref(
 );
 const browserHost = ref<HTMLElement | null>(null);
 const address = ref("");
-const zoomPercent = ref(100);
-const manualZoom = ref(1);
+const ZOOM_STEP = 0.5;
+const ZOOM_MIN = -3;
+const ZOOM_MAX = 4;
+const storedZoomLevel = Number(localStorage.getItem("exam-console-zoom-level"));
+const zoomLevel = ref(
+  Number.isFinite(storedZoomLevel) ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, storedZoomLevel)) : 0,
+);
+const previewPercent = ref(100);
+const pageZoom = computed(() => Math.pow(1.2, zoomLevel.value));
+const pageZoomPercent = computed(() => Math.round(pageZoom.value * 100));
 let removeUrlListener: (() => void) | undefined;
+let removeZoomShortcut: (() => void) | undefined;
 
 const settings = reactive({
   baseUrl: "https://api.deepseek.com",
@@ -886,10 +906,31 @@ function step(action: "back" | "forward" | "reload"): void {
   (window as any).examConsole?.browserStep?.(action);
 }
 
-function zoom(delta: number): void {
-  if (viewportMode.value !== "fit") return;
-  manualZoom.value = Math.min(2, Math.max(0.5, manualZoom.value + delta / 100));
+function zoomStep(delta: number): void {
+  zoomLevel.value = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoomLevel.value + delta * ZOOM_STEP));
+  localStorage.setItem("exam-console-zoom-level", String(zoomLevel.value));
   applyViewport();
+}
+
+function resetZoom(): void {
+  if (zoomLevel.value === 0) return;
+  zoomLevel.value = 0;
+  localStorage.setItem("exam-console-zoom-level", "0");
+  applyViewport();
+}
+
+function handleZoomKeys(event: KeyboardEvent): void {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+  if (event.key === "=" || event.key === "+") {
+    event.preventDefault();
+    zoomStep(1);
+  } else if (event.key === "-" || event.key === "_") {
+    event.preventDefault();
+    zoomStep(-1);
+  } else if (event.key === "0") {
+    event.preventDefault();
+    resetZoom();
+  }
 }
 
 function startResize(event: MouseEvent): void {
@@ -960,7 +1001,7 @@ function applyViewport(): void {
   let y = rect.top;
   let width = rect.width;
   let height = rect.height;
-  let zoom = manualZoom.value;
+  let zoom = pageZoom.value;
 
   if (size) {
     // Lay the page out at the chosen size: shrink the native view to the
@@ -970,10 +1011,12 @@ function applyViewport(): void {
     height = size[1] * scale;
     x = rect.left + (rect.width - width) / 2;
     y = rect.top + (rect.height - height) / 2;
-    zoom = scale;
-    zoomPercent.value = Math.round(scale * 100);
+    // Page zoom composes with the fit scale: the frame keeps its size while
+    // the page reflows as a real browser would.
+    zoom = scale * pageZoom.value;
+    previewPercent.value = Math.round(scale * 100);
   } else {
-    zoomPercent.value = Math.round(manualZoom.value * 100);
+    previewPercent.value = 100;
   }
 
   (window as any).examConsole?.setBrowserZoom?.(zoom);
@@ -1056,12 +1099,17 @@ onMounted(async () => {
   removeUrlListener = (window as any).examConsole?.onBrowserUrl?.((url: string) => {
     address.value = url;
   });
+  removeZoomShortcut = (window as any).examConsole?.onZoomShortcut?.(
+    (action: "in" | "out" | "reset") => {
+      if (action === "in") zoomStep(1);
+      else if (action === "out") zoomStep(-1);
+      else resetZoom();
+    },
+  );
+  window.addEventListener("keydown", handleZoomKeys);
   applyTheme();
   const state = await (window as any).examConsole?.getBrowserState?.();
   if (state?.url) address.value = state.url;
-  if (state?.zoom && !viewportSize()) {
-    manualZoom.value = Math.min(2, Math.max(0.5, state.zoom));
-  }
   applyViewport();
   timer = window.setInterval(() => {
     loadTasks().catch(() => undefined);
@@ -1071,7 +1119,9 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   if (timer) window.clearInterval(timer);
   window.removeEventListener("resize", reportBounds);
+  window.removeEventListener("keydown", handleZoomKeys);
   removeUrlListener?.();
+  removeZoomShortcut?.();
 });
 </script>
 
@@ -1223,7 +1273,12 @@ body {
 .navbtn { background: transparent; border: none; color: var(--browser-text); padding: 2px; display: grid; place-items: center; }
 .navbtn:disabled { color: #85858a; }
 .addr { flex: 1; min-width: 0; background: var(--input); border: 1px solid var(--browser-border); border-radius: 6px; color: var(--text); font-size: 11.5px; padding: 4px 7px; outline: none; }
-.zoom { display: flex; align-items: center; gap: 2px; }
+.zoom { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.zoom-reset {
+  background: transparent; border: none; color: var(--browser-text);
+  font-size: 10.5px; min-width: 38px; padding: 2px 4px; border-radius: 4px;
+}
+.zoom-reset:hover { background: var(--hover); }
 .zoom-label { font-size: 10.5px; color: var(--muted); width: 32px; text-align: center; }
 .collapse { margin-left: auto; background: transparent; border: none; color: #0a84ff; font-size: 12px; display: flex; align-items: center; gap: 2px; }
 .browser-sub { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-bottom: 1px solid var(--browser-border); }

@@ -25,4 +25,9 @@ contextBridge.exposeInMainWorld("examConsole", {
     ipcRenderer.on("browser:url", listener);
     return () => ipcRenderer.removeListener("browser:url", listener);
   },
+  onZoomShortcut: (callback: (action: "in" | "out" | "reset") => void) => {
+    const listener = (_event: unknown, action: "in" | "out" | "reset") => callback(action);
+    ipcRenderer.on("browser:zoom-shortcut", listener);
+    return () => ipcRenderer.removeListener("browser:zoom-shortcut", listener);
+  },
 });

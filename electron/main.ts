@@ -225,6 +225,23 @@ function wireBrowserEvents(view: Electron.WebContentsView): void {
   view.webContents.on("did-finish-load", () => {
     view.webContents.setZoomFactor(browserZoom);
   });
+  // The renderer cannot see keys pressed inside the page, so forward the
+  // browser zoom shortcuts from here.
+  view.webContents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown") return;
+    if (!(input.control || input.meta) || input.alt) return;
+    const action =
+      input.key === "=" || input.key === "+"
+        ? "in"
+        : input.key === "-" || input.key === "_"
+          ? "out"
+          : input.key === "0"
+            ? "reset"
+            : null;
+    if (!action) return;
+    event.preventDefault();
+    mainWindow?.webContents.send("browser:zoom-shortcut", action);
+  });
 }
 
 ipcMain.on("browser:navigate", (_event, url: string) => {
