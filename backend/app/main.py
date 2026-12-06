@@ -12,6 +12,8 @@ from fastapi.responses import JSONResponse
 
 from . import db as database
 from . import secrets as secrets_store
+from . import store
+from .api_tasks import router as tasks_router
 
 
 def handshake_line(port: int, token: str) -> str:
@@ -34,6 +36,7 @@ def create_app(db_path: str | None = None, token: str | None = None) -> FastAPI:
 
     conn = database.connect(db_path or ":memory:")
     database.init_schema(conn)
+    store.init_schema(conn)
     app.state.db = conn
 
     app.add_middleware(
@@ -43,9 +46,7 @@ def create_app(db_path: str | None = None, token: str | None = None) -> FastAPI:
         allow_headers=["*"],
     )
 
-    @app.get("/accounts")
-    def accounts() -> list:
-        return []
+    app.include_router(tasks_router)
 
     @app.get("/settings")
     def get_settings() -> dict:

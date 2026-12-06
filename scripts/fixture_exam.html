@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+  <body>
+    <div data-q="q1" data-type="1">
+      <p class="stem">1 + 1 = ?</p>
+      <label><input type="radio" name="q1" value="A" /> 2</label>
+      <label><input type="radio" name="q1" value="B" /> 3</label>
+    </div>
+    <div data-q="q2" data-type="4">
+      <p class="stem">中国的首都是____</p>
+      <input type="text" />
+    </div>
+    <p id="status">idle</p>
+    <button id="submit">交卷</button>
+    <script>
+      document.querySelectorAll("input").forEach((el) =>
+        el.addEventListener("change", () => (document.getElementById("status").textContent = "saved"))
+      );
+      document.getElementById("submit").addEventListener("click", () => {
+        document.getElementById("status").textContent = "submitted";
+      });
+    </script>
+  </body>
+</html>

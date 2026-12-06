@@ -1,5 +1,4 @@
 import { app, BrowserWindow, ipcMain } from "electron";
-import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { createAccountView, type Bounds } from "./account-view";
@@ -13,7 +12,6 @@ let activeView: Electron.WebContentsView | null = null;
 let sidecar: SidecarHandle | null = null;
 let cdpPort = 0;
 let browserBounds: Bounds = { x: 0, y: 0, width: 0, height: 0 };
-const accounts: Account[] = [];
 
 async function readCdpPort(): Promise<number> {
   const file = path.join(app.getPath("userData"), "DevToolsActivePort");
@@ -65,18 +63,35 @@ ipcMain.handle("sidecar:info", () =>
   sidecar ? { port: sidecar.port, token: sidecar.token, cdpPort } : null,
 );
 
-ipcMain.handle("accounts:list", () => accounts);
+async function sidecarRequest(pathname: string, init: RequestInit = {}): Promise<any> {
+  if (!sidecar) throw new Error("sidecar not ready");
+  const response = await fetch(`http://127.0.0.1:${sidecar.port}${pathname}`, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      "X-Sidecar-Token": sidecar.token,
+      ...(init.headers ?? {}),
+    },
+  });
+  if (!response.ok) throw new Error(`${pathname}: ${response.status}`);
+  return response.status === 204 ? null : response.json();
+}
+
+ipcMain.handle("accounts:list", () => sidecarRequest("/accounts"));
 
 ipcMain.handle(
   "accounts:add",
-  (_event, input: { name: string; platform: string; url: string }) => {
+  async (_event, input: { name: string; platform: string; url: string }) => {
+    const created = await sidecarRequest("/accounts", {
+      method: "POST",
+      body: JSON.stringify({ name: input.name, platform: input.platform }),
+    });
     const account: Account = {
-      id: randomUUID(),
+      id: created.id,
       name: input.name,
       platform: input.platform,
       url: input.url,
     };
-    accounts.push(account);
     if (mainWindow) {
       if (activeView) mainWindow.contentView.removeChildView(activeView);
       activeView = createAccountView(mainWindow, account, browserBounds);

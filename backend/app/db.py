@@ -15,6 +15,7 @@ def connect(db_path: str) -> sqlite3.Connection:
         fd = os.open(db_path, os.O_CREAT | os.O_WRONLY, 0o600)
         os.close(fd)
     conn = sqlite3.connect(db_path, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
     try:
         os.chmod(db_path, 0o600)
     except OSError:

@@ -8,9 +8,23 @@ export type Settings = {
   dryRun: boolean;
 };
 
+export type Task = {
+  id: number;
+  account_id: string;
+  url: string;
+  mode: string;
+  status: string;
+  progress: number;
+};
+
 export type Api = {
   getSettings: () => Promise<Settings>;
   saveSettings: (settings: Settings) => Promise<void>;
+  listTasks: () => Promise<Task[]>;
+  createTask: (input: { account_id: string; url: string; mode: string }) => Promise<{ id: number }>;
+  pauseTask: (id: number) => Promise<void>;
+  resumeTask: (id: number) => Promise<void>;
+  confirmTask: (id: number) => Promise<void>;
 };
 
 export function createApi(baseUrl: string, token: string): Api {
@@ -32,6 +46,29 @@ export function createApi(baseUrl: string, token: string): Api {
         body: JSON.stringify(settings),
       });
       if (!response.ok) throw new Error(`settings: ${response.status}`);
+    },
+    async listTasks() {
+      const response = await fetch(`${baseUrl}/tasks`, { headers });
+      if (!response.ok) throw new Error(`tasks: ${response.status}`);
+      return response.json();
+    },
+    async createTask(input) {
+      const response = await fetch(`${baseUrl}/tasks`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(input),
+      });
+      if (!response.ok) throw new Error(`tasks: ${response.status}`);
+      return response.json();
+    },
+    async pauseTask(id) {
+      await fetch(`${baseUrl}/tasks/${id}/pause`, { method: "POST", headers });
+    },
+    async resumeTask(id) {
+      await fetch(`${baseUrl}/tasks/${id}/resume`, { method: "POST", headers });
+    },
+    async confirmTask(id) {
+      await fetch(`${baseUrl}/tasks/${id}/confirm`, { method: "POST", headers });
     },
   };
 }
