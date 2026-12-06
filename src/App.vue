@@ -5,11 +5,15 @@
         <h1>账号</h1>
       </header>
       <main class="app-body">
-        <el-empty description="还没有账号" />
+        <AccountsPage />
       </main>
     </div>
   </el-config-provider>
 </template>
+
+<script setup lang="ts">
+import AccountsPage from "./pages/AccountsPage.vue";
+</script>
 
 <style>
 body {
