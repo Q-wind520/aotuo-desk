@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+  <body>
+    <div class="sheng_time">00:10:00</div>
+    <ul class="ques_num_list">
+      <li data-i="1">1</li>
+      <li data-i="2">2</li>
+    </ul>
+    <div id="qbox"></div>
+    <button class="submit-btn">我要交卷</button>
+    <div class="ant-modal-wrap" style="display:none">
+      <button class="confirm-btn">确认</button>
+    </div>
+    <p id="result">idle</p>
+    <script>
+      const q1 = `
+        <div class="question_type_left"><span class="number">1、单选题(2.00分)</span></div>
+        <div class="stem">1 + 1 = ?</div>
+        <div class="ques_options">
+          <label><input type="radio" name="q1" value="681" /> 2</label>
+          <label><input type="radio" name="q1" value="682" /> 3</label>
+        </div>`;
+      const q2 = `
+        <div class="question_type_left"><span class="number">2、填空题(2.00分)</span></div>
+        <div class="stem">中国的首都是____</div>
+        <div class="ques_options"><input class="blank-item-dynamic" type="text" /></div>`;
+      const box = document.getElementById("qbox");
+      box.innerHTML = q1;
+      document.querySelectorAll(".ques_num_list li").forEach((li) => {
+        li.addEventListener("click", () => {
+          box.innerHTML = li.dataset.i === "1" ? q1 : q2;
+        });
+      });
+      document.querySelector(".submit-btn").addEventListener("click", () => {
+        document.querySelector(".ant-modal-wrap").style.display = "block";
+      });
+      document.querySelector(".confirm-btn").addEventListener("click", () => {
+        document.getElementById("result").textContent = "submitted";
+      });
+    </script>
+  </body>
+</html>
