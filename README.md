@@ -26,6 +26,15 @@ npm run smoke      # 启动中的 Electron 上做 CDP 真实点击冒烟
 
 `npm run smoke` 需要一个已经启动的 Electron 实例（`npm run dev` 或 `electron .`），它会从 `~/.config/exam-console/DevToolsActivePort` 读取动态调试端口。
 
+## 打包（Linux）
+
+```bash
+npm run build:sidecar   # PyInstaller 生成 backend/dist/exam-sidecar
+npm run dist:linux      # electron-builder 生成 dist-app/*.AppImage
+```
+
+AppImage 会把 sidecar 放进 `resources/sidecar/exam-sidecar`，主进程优先使用它。
+
 ## 布局
 
 ```

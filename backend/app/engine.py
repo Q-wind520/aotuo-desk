@@ -1,8 +1,10 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import store
 from .deadline import budget
 from .memory import decide, fingerprint
+from .results import apply_correctness, read_result
+from .vision import VisionError, looks_obfuscated, transcribe
 
 
 def _now(settings: dict) -> datetime:
@@ -72,9 +74,17 @@ async def run_task(
     confidences: list[float] = []
     has_subjective = False
     forced = False
+    answered_ids: list[str] = []
 
     try:
         await adapter.enter(driver)
+        if not settings.get("deadlineAt") and hasattr(adapter, "remaining_seconds"):
+            seconds = await adapter.remaining_seconds(driver)
+            if isinstance(seconds, int):
+                settings = {
+                    **settings,
+                    "deadlineAt": (_now(settings) + timedelta(seconds=seconds)).isoformat(),
+                }
         questions = await adapter.questions(driver)
 
         for index, question in enumerate(questions):
@@ -99,6 +109,19 @@ async def run_task(
                 has_subjective = True
 
             stem = question.get("stem", "")
+            if looks_obfuscated(stem) and settings.get("visionModel"):
+                try:
+                    stem = await transcribe(driver, settings)
+                    question = {**question, "stem": stem}
+                except VisionError as exc:
+                    store.add_log(conn, task_id, "question", "error", f"{index + 1}: vision failed: {exc}")
+                    if not dry_run:
+                        store.add_question(
+                            conn, task_id, task["account_id"], adapter.platform,
+                            question.get("external_id"), question.get("type"), stem,
+                            store.dump_json(question.get("options")), None, 0.0, "failed",
+                        )
+                    continue
             stem_hash = fingerprint(stem)
             memory = store.find_memory(conn, adapter.platform, stem_hash, task["account_id"])
             decision = decide(memory, _reliability(memory), threshold)
@@ -150,6 +173,7 @@ async def run_task(
                 continue
 
             answered += 1
+            answered_ids.append(str(question.get("external_id", "")))
             store.set_task_progress(conn, task_id, index + 1)
             store.add_question(
                 conn, task_id, task["account_id"], adapter.platform,
@@ -178,7 +202,16 @@ async def run_task(
                 should_submit = bool(confirm())
 
         if should_submit:
+            if hasattr(adapter, "sync_card"):
+                await adapter.sync_card(driver, answered_ids)
             await _submit(conn, task_id, adapter, driver)
+            try:
+                result = await read_result(driver, adapter.platform)
+                store.add_log(conn, task_id, "result", "info", str(result))
+                if result.get("per_question"):
+                    apply_correctness(conn, task_id, adapter.platform, result["per_question"])
+            except Exception as exc:  # noqa: BLE001
+                store.add_log(conn, task_id, "result", "warning", str(exc))
             store.set_task_status(conn, task_id, "completed")
             return {"status": "completed", "answered": answered, "submitted": True}
 

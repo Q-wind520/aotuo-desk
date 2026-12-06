@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+  <body>
+    <div class="exercise-item" data-type="1">
+      <p class="stem">1 + 1 = ?</p>
+      <label><input type="radio" name="q1" value="A" /> 2</label>
+      <label><input type="radio" name="q1" value="B" /> 3</label>
+    </div>
+    <div class="exercise-item" data-type="2">
+      <p class="stem">下列哪些是编程语言？</p>
+      <label><input type="checkbox" name="q2" value="A" /> Python</label>
+      <label><input type="checkbox" name="q2" value="B" /> HTML</label>
+    </div>
+    <button class="tosubmit">交卷</button>
+    <div class="el-message-box" style="display:none">
+      <button>检查一下</button>
+      <button>交卷</button>
+    </div>
+    <p id="status">idle</p>
+    <script>
+      document.querySelectorAll(".exercise-item").forEach((el, i) => {
+        const options = [...el.querySelectorAll("input")].map((x) => ({ key: x.value, value: x.value }));
+        el.__vue__ = {
+          $el: el,
+          item: {
+            problem_id: "q" + (i + 1),
+            Body: el.querySelector(".stem").innerHTML,
+            ProblemType: Number(el.dataset.type),
+            Options: options,
+            result: null,
+          },
+          editorBlur() {},
+        };
+        el.querySelectorAll("input").forEach((inp) =>
+          inp.addEventListener("change", () => {
+            el.__vue__.item.result = [...el.querySelectorAll("input")]
+              .filter((x) => x.checked)
+              .map((x) => x.value);
+          })
+        );
+      });
+      document.querySelector(".tosubmit").addEventListener("click", () => {
+        document.querySelector(".el-message-box").style.display = "block";
+      });
+      document.querySelectorAll(".el-message-box button")[1].addEventListener("click", () => {
+        document.getElementById("status").textContent = "submitted";
+      });
+    </script>
+  </body>
+</html>

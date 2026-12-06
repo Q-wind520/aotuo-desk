@@ -9,7 +9,11 @@
     "test:unit": "vitest run",
     "test": "npm run test:unit && (cd backend && ../.venv/bin/python -m pytest -q)",
     "smoke": ".venv/bin/python scripts/cdp_smoke.py --setup-account --url file://$PWD/scripts/fixture.html",
-    "e2e:fixture": ".venv/bin/python scripts/e2e_fixture.py"
+    "e2e:fixture": ".venv/bin/python scripts/e2e_fixture.py",
+    "dry-run": ".venv/bin/python scripts/platform_dry_run.py",
+    "build:sidecar": "cd backend && ../.venv/bin/pyinstaller --noconfirm --distpath dist --workpath build pyinstaller.spec",
+    "dist:linux": "npm run build && npm run build:sidecar && electron-builder --linux AppImage",
+    "e2e:adapters": ".venv/bin/python scripts/e2e_adapters.py"
   },
   "dependencies": {
     "element-plus": "^2.8.8",
@@ -20,6 +24,7 @@
     "@vitejs/plugin-vue": "^5.2.1",
     "@vue/test-utils": "^2.4.6",
     "electron": "^33.2.1",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^2.3.0",
     "jsdom": "^25.0.1",
     "typescript": "^5.7.2",
