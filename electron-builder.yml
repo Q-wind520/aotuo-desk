@@ -1,4 +1,5 @@
 appId: com.autohomework.desk
+artifactName: "AotuoDesk-${version}-${os}-${arch}.${ext}"
 productName: 奥托作业台
 directories:
   output: dist-app
