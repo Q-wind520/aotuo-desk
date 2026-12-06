@@ -23,3 +23,14 @@ def test_abort_marks_failed(tmp_path):
     tid = client.post("/tasks", json={"account_id": aid, "url": "https://x", "mode": "confirm"}, headers=H).json()["id"]
     client.post(f"/tasks/{tid}/abort", json={"error": "no target"}, headers=H)
     assert client.get("/tasks", headers=H).json()[0]["status"] == "failed"
+
+
+def test_account_limit_unlocks_with_supporter(tmp_path):
+    client = TestClient(create_app(db_path=str(tmp_path / "a.db"), token="t"))
+    first = client.post("/accounts", json={"name": "A", "platform": "qingline"}, headers=H)
+    assert first.status_code == 200
+    second = client.post("/accounts", json={"name": "B", "platform": "qingline"}, headers=H)
+    assert second.status_code == 403
+    client.put("/settings", json={"supporter": True}, headers=H)
+    third = client.post("/accounts", json={"name": "B", "platform": "qingline"}, headers=H)
+    assert third.status_code == 200

@@ -2,7 +2,7 @@
   <el-config-provider>
     <div class="window">
       <div class="titlebar" :class="{ dark: isDark }">
-        <span class="tb-title">考试工作台</span>
+        <span class="tb-title">奥托作业台</span>
         <div class="tb-controls">
           <button class="tb-btn" @click="windowControl('minimize')" title="最小化">
             <Icon name="minus" :size="13" />
@@ -30,8 +30,8 @@
             <span class="row-name">{{ platform.name }}</span>
             <span class="row-sub">{{ platform.note || (platform.custom ? "自定义" : "") }}</span>
           </div>
-          <div class="add" @click="showAddPlatform = true">
-            <Icon name="plus" :size="13" /> 添加平台
+          <div class="add" @click="requestAddPlatform">
+            <Icon :name="settings.supporter ? 'plus' : 'lock'" :size="13" /> 添加平台
           </div>
         </div>
 
@@ -62,7 +62,7 @@
           </div>
           <div v-if="!visibleAccounts.length" class="empty">还没有账号</div>
           <div class="add" @click="openAddAccount">
-            <Icon name="plus" :size="13" /> 添加账号
+            <Icon :name="accountLocked(selectedPlatform) ? 'lock' : 'plus'" :size="13" /> 添加账号
           </div>
         </div>
 
@@ -81,8 +81,10 @@
           </div>
         </div>
 
-        <div class="sidebar-footer" @click="showSettings = true">
-          <Icon name="settings" :size="14" /> 设置
+        <div class="sidebar-footer">
+          <span class="foot-btn" @click="showSettings = true"><Icon name="settings" :size="14" /> 设置</span>
+          <span class="foot-btn" @click="showDonate = true"><Icon name="heart" :size="14" /> 捐款</span>
+          <span class="foot-btn" @click="showAbout = true"><Icon name="info" :size="14" /> 关于</span>
         </div>
       </aside>
 
@@ -281,6 +283,44 @@
       </template>
     </el-dialog>
 
+    <el-dialog v-model="showDonate" title="支持作者" width="460px">
+      <p class="donate-lead">
+        奥托作业台是一个本地工具，不收集你的数据。如果它帮到了你，可以请作者喝杯咖啡。
+        <br /><b>最低 6 元</b>，微信或支付宝都可以。
+      </p>
+      <el-radio-group v-model="payMethod" class="pay-tabs">
+        <el-radio-button label="wechat">微信</el-radio-button>
+        <el-radio-button label="alipay">支付宝</el-radio-button>
+      </el-radio-group>
+      <div class="qr-box">
+        <img v-if="!qrError" :src="qrSrc" alt="收款码" @error="qrError = true" />
+        <div v-else class="qr-empty">
+          收款码未配置。<br />把图片放到 <code>public/donate/wechat.png</code> 或
+          <code>alipay.png</code> 即可显示。
+        </div>
+      </div>
+      <el-divider />
+      <div class="honor">
+        <div>
+          <div class="honor-title">我已捐款</div>
+          <div class="honor-sub">打开后解锁「每平台多账号」和「自定义平台」。这是君子锁，不做校验。</div>
+        </div>
+        <el-switch v-model="settings.supporter" @change="saveSupporter" />
+      </div>
+    </el-dialog>
+
+    <el-dialog v-model="showAbout" title="关于" width="460px">
+      <div class="about">
+        <div class="about-name">奥托作业台</div>
+        <div class="about-version">版本 0.1.0</div>
+        <div class="about-row"><span>技术栈</span><b>Electron + Vue 3 / Element Plus + Python</b></div>
+        <div class="about-row"><span>数据位置</span><b>本机 ~/.config/exam-console</b></div>
+        <div class="about-row"><span>API Key</span><b>系统 keyring，不写数据库</b></div>
+        <div class="about-row"><span>用途</span><b>个人学习辅助，请遵守平台规则</b></div>
+        <p class="about-note">所有题目与作答只保存在本机；不会上传到作者的服务器。</p>
+      </div>
+    </el-dialog>
+
     <el-dialog v-model="showSettings" title="设置" width="480px">
       <el-form label-width="100px">
         <el-form-item label="文本模型">
@@ -347,6 +387,11 @@ const showAddPlatform = ref(false);
 const newAccountName = ref("");
 const accountError = ref("");
 const newPlatform = reactive({ name: "", entry: "" });
+const showDonate = ref(false);
+const showAbout = ref(false);
+const payMethod = ref<"wechat" | "alipay">("wechat");
+const qrError = ref(false);
+const qrSrc = computed(() => `./donate/${payMethod.value}.png`);
 const showRename = ref(false);
 const renameTarget = ref<Account | null>(null);
 const renameName = ref("");
@@ -365,10 +410,14 @@ const settings = reactive({
   concurrency: 3,
   dryRun: false,
   theme: "system",
+  supporter: false,
 });
 const apiForm = reactive({ baseUrl: "https://api.deepseek.com", apiKey: "", model: "deepseek-flash" });
 
-const allPlatforms = computed<Platform[]>(() => [...PLATFORMS, ...customPlatforms.value]);
+const allPlatforms = computed<Platform[]>(() => [
+  ...PLATFORMS,
+  ...(settings.supporter ? customPlatforms.value : []),
+]);
 const visibleAccounts = computed(() => {
   const query = accountQuery.value.trim().toLowerCase();
   if (query) {
@@ -445,6 +494,7 @@ async function loadSettings(): Promise<void> {
   Object.assign(settings, saved);
   customPlatforms.value = Array.isArray(saved.customPlatforms) ? saved.customPlatforms : [];
   if (saved.theme) theme.value = saved.theme;
+  settings.supporter = Boolean(saved.supporter);
   const legacy = ["deepseek-chat", "deepseek-reasoner", "gpt-4o-mini"];
   if (legacy.includes(saved.model)) {
     saved.model = "deepseek-flash";
@@ -510,6 +560,7 @@ function toggleInspector(): void {
 }
 
 watch(theme, () => applyTheme());
+watch(payMethod, () => { qrError.value = false; });
 watch(isDark, (dark) => document.documentElement.classList.toggle("dark", dark), { immediate: true });
 
 async function saveSettings(): Promise<void> {
@@ -527,9 +578,36 @@ async function loadAccounts(): Promise<void> {
   }
 }
 
+function accountLocked(platformId: string): boolean {
+  return !settings.supporter && accounts.value.some((a) => a.platform === platformId);
+}
+
+function requestAddPlatform(): void {
+  if (!settings.supporter) {
+    ElMessage.warning("自定义平台需要先解锁：在「捐款」里打开「我已捐款」");
+    showDonate.value = true;
+    return;
+  }
+  showAddPlatform.value = true;
+}
+
+async function saveSupporter(): Promise<void> {
+  const current: any = await (await backend()).getSettings();
+  await (await backend()).saveSettings({ ...current, supporter: settings.supporter } as any);
+  if (!settings.supporter && selectedPlatform.value.startsWith("custom-")) {
+    selectedPlatform.value = "qingline";
+    selectedAccount.value = "";
+  }
+}
+
 function openAddAccount(): void {
   if (!selectedPlatform.value) {
     ElMessage.warning("先在左侧选择平台");
+    return;
+  }
+  if (accountLocked(selectedPlatform.value)) {
+    ElMessage.warning("免费版每个平台仅 1 个账号；捐款后可解锁多账号");
+    showDonate.value = true;
     return;
   }
   accountError.value = "";
@@ -553,7 +631,10 @@ async function addAccount(): Promise<void> {
     await loadAccounts();
     selectedAccount.value = account.id;
   } catch (error) {
-    accountError.value = String(error).includes("already") ? "该平台下已有同名账号" : "添加失败";
+    const text = String(error);
+    if (text.includes("already")) accountError.value = "该平台下已有同名账号";
+    else if (text.includes("403")) accountError.value = "免费版每平台仅 1 个账号，捐款后可解锁";
+    else accountError.value = "添加失败";
   }
 }
 
@@ -851,7 +932,25 @@ body {
 .search input { border: none; outline: none; background: transparent; font-size: 12.5px; width: 100%; color: var(--text); }
 .empty { font-size: 12px; color: var(--muted); padding: 4px 10px; }
 .add { font-size: 12.5px; color: #0071e3; padding: 7px 8px; cursor: default; display: flex; align-items: center; gap: 5px; }
-.sidebar-footer { margin-top: auto; padding: 10px 8px; font-size: 12.5px; color: var(--muted); cursor: default; display: flex; align-items: center; gap: 6px; }
+.sidebar-footer { margin-top: auto; padding: 10px 8px; font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 10px; }
+.foot-btn { display: flex; align-items: center; gap: 4px; cursor: default; }
+.foot-btn:hover { color: #0071e3; }
+.donate-lead { font-size: 13px; line-height: 1.8; color: var(--muted); margin: 0 0 12px; }
+.donate-lead b { color: var(--text); }
+.pay-tabs { margin-bottom: 12px; }
+.qr-box { height: 220px; display: grid; place-items: center; background: var(--bg); border: 1px dashed var(--border); border-radius: 10px; }
+.qr-box img { max-width: 200px; max-height: 200px; }
+.qr-empty { font-size: 12px; color: var(--muted); text-align: center; line-height: 1.8; }
+.qr-empty code { font-size: 11px; }
+.honor { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.honor-title { font-size: 13px; }
+.honor-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+.about-name { font-size: 18px; font-weight: 650; }
+.about-version { font-size: 12px; color: var(--muted); margin: 4px 0 14px; }
+.about-row { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; padding: 7px 0; border-bottom: 1px solid var(--border); }
+.about-row span { color: var(--muted); }
+.about-row b { font-weight: 500; text-align: right; }
+.about-note { font-size: 11.5px; color: var(--muted); margin: 12px 0 0; }
 
 .studio { flex: 1; padding: 26px 30px; overflow: auto; min-width: 0; display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
 .compose { flex: 1 1 420px; min-width: 280px; max-width: 680px; }

@@ -1,5 +1,5 @@
-appId: com.example.examconsole
-productName: Exam Console
+appId: com.autohomework.desk
+productName: 奥托作业台
 directories:
   output: dist-app
   buildResources: build

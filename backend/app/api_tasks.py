@@ -2,6 +2,7 @@ import asyncio
 
 from fastapi import APIRouter, Body, HTTPException, Request
 
+from . import db as database
 from . import store
 from .runner import Runner
 
@@ -14,6 +15,13 @@ def _conn(request: Request):
 
 @router.post("/accounts")
 def create_account(request: Request, payload: dict = Body(...)) -> dict:
+    settings = database.get_setting(_conn(request), "app_settings", {}) or {}
+    platform = payload.get("platform", "")
+    if not settings.get("supporter") and store.count_accounts(_conn(request), platform) >= 1:
+        raise HTTPException(
+            status_code=403,
+            detail="免费版每个平台仅支持 1 个账号；在设置中打开「我已捐款」即可解锁多账号",
+        )
     try:
         account_id = store.create_account(_conn(request), payload.get("name", ""), payload.get("platform", ""))
     except ValueError as exc:

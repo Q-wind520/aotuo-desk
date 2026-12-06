@@ -1,5 +1,5 @@
 {
-  "name": "exam-console",
+  "name": "auto-homework-desk",
   "version": "0.1.0",
   "private": true,
   "main": "out/main/main.js",
@@ -30,5 +30,6 @@
     "typescript": "^5.7.2",
     "vite": "^5.4.11",
     "vitest": "^2.1.8"
-  }
+  },
+  "productName": "奥托作业台"
 }

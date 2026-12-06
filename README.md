@@ -1,6 +1,6 @@
-# Exam Console
+# 奥托作业台
 
-本地多账号作业工作台。Electron 外壳 + Element Plus 控制台，Python sidecar 负责浏览器自动化、模型与记忆。
+本地作业工作台。Electron 外壳 + Element Plus 控制台，Python sidecar 负责浏览器自动化、模型与记忆。
 
 当前进度：计划 1/3（地基）。账号、分区、CDP 真实输入、设置页与冒烟已可用；任务引擎与平台适配在计划 2/3。
 

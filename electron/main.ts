@@ -7,6 +7,7 @@ import type { Account } from "./accounts";
 import { startSidecar, type SidecarHandle } from "./sidecar";
 
 app.commandLine.appendSwitch("remote-debugging-port", "0");
+app.setPath("userData", path.join(app.getPath("appData"), "exam-console"));
 Menu.setApplicationMenu(null);
 
 let mainWindow: BrowserWindow | null = null;
@@ -53,7 +54,7 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
-    title: "Exam Console",
+    title: "奥托作业台",
     frame: false,
     webPreferences: {
       preload: path.join(__dirname, "../preload/preload.js"),

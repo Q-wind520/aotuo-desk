@@ -118,6 +118,11 @@ def delete_account(conn, account_id: str) -> None:
     conn.commit()
 
 
+def count_accounts(conn, platform: str) -> int:
+    row = conn.execute("SELECT COUNT(*) FROM accounts WHERE platform = ?", (platform,)).fetchone()
+    return int(row[0])
+
+
 def list_accounts(conn) -> list[dict]:
     rows = conn.execute("SELECT id, name, platform FROM accounts ORDER BY created_at").fetchall()
     return [dict(row) for row in rows]
