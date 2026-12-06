@@ -79,6 +79,17 @@ async def start_task(request: Request, task_id: int, payload: dict = Body(...)) 
     return {"ok": True, "running": True}
 
 
+@router.post("/tasks/{task_id}/abort")
+def abort_task(request: Request, task_id: int, payload: dict = Body(default={})) -> dict:
+    task = store.get_task(_conn(request), task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="task not found")
+    reason = payload.get("error") or "aborted"
+    store.set_task_status(_conn(request), task_id, "failed", str(reason))
+    store.add_log(_conn(request), task_id, "error", "error", str(reason))
+    return {"ok": True}
+
+
 @router.post("/tasks/{task_id}/pause")
 def pause_task(request: Request, task_id: int) -> dict:
     return _status(request, task_id, "paused")

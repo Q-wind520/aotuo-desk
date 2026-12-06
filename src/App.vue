@@ -61,7 +61,7 @@
             @click="selectTask(task.id)"
           >
             <span class="dot" :class="{ on: task.status === 'completed' }"></span>
-            <span class="row-name">{{ task.status }}</span>
+            <span class="row-name">{{ statusText(task.status) }}</span>
             <span class="row-sub">{{ shortUrl(task.url) }}</span>
           </div>
         </div>
@@ -129,7 +129,8 @@
             </el-select>
             <button class="start" :disabled="!ready" @click="start">开始</button>
           </div>
-          <div class="hint" v-if="!ready">四项条件齐备后「开始」可用</div>
+          <div class="hint error" v-if="linkIssue">{{ linkIssue }}</div>
+          <div class="hint" v-else-if="!ready">四项条件齐备后「开始」可用</div>
         </section>
 
         <aside class="inspector">
@@ -282,6 +283,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { backend } from "./lib/backend";
 import { accountNameError, canStart, PLATFORMS, type Platform } from "./lib/platforms";
+import { linkError, normalizeUrl } from "./lib/validate";
 import Icon from "./components/Icon.vue";
 import type { Task } from "./api";
 
@@ -342,20 +344,38 @@ const accountLabel = computed(() => {
 });
 const selectedTaskStatus = computed(() => {
   const task = tasks.value.find((t) => t.id === selectedTask.value);
-  return task ? task.status : "";
+  return task ? statusText(task.status) : "";
 });
 const selectedTaskProgress = computed(() => {
   const task = tasks.value.find((t) => t.id === selectedTask.value);
   return task ? `${task.progress}` : "";
 });
-const ready = computed(() =>
-  canStart({
-    apiKeyReady: apiKeyReady.value,
-    platformId: selectedPlatform.value,
-    accountId: selectedAccount.value,
-    link: link.value,
-  }),
+const linkIssue = computed(() => linkError(link.value, platformById(selectedPlatform.value)));
+const ready = computed(
+  () =>
+    !linkIssue.value &&
+    canStart({
+      apiKeyReady: apiKeyReady.value,
+      platformId: selectedPlatform.value,
+      accountId: selectedAccount.value,
+      link: link.value,
+    }),
 );
+
+const STATUS_TEXT: Record<string, string> = {
+  queued: "等待开始",
+  running: "运行中",
+  paused: "已暂停",
+  awaiting_confirm: "待确认",
+  completed: "已完成",
+  failed: "失败",
+  dry_run: "演练完成",
+  confirmed: "已确认",
+  cancelled: "已取消",
+};
+function statusText(status: string): string {
+  return STATUS_TEXT[status] ?? status;
+}
 
 function platformById(id: string): Platform | undefined {
   return allPlatforms.value.find((platform) => platform.id === id);
@@ -545,30 +565,36 @@ function selectAccount(id: string): void {
 }
 
 async function start(): Promise<void> {
+  if (linkIssue.value) {
+    ElMessage.error(linkIssue.value);
+    return;
+  }
   if (!ready.value) return;
-  const created = await (await backend()).createTask({
-    account_id: selectedAccount.value,
-    url: link.value.trim(),
-    mode: mode.value,
-  });
-  selectedTask.value = created.id;
-  collapsed.value = false;
-  await (window as any).examConsole.startTask({
-    id: created.id,
-    account_id: selectedAccount.value,
-    url: link.value.trim(),
-  });
+  const url = normalizeUrl(link.value);
+  let created: { id: number } | undefined;
+  try {
+    created = await (await backend()).createTask({
+      account_id: selectedAccount.value,
+      url,
+      mode: mode.value,
+    });
+    selectedTask.value = created.id;
+    collapsed.value = false;
+    await (window as any).examConsole.startTask({
+      id: created.id,
+      account_id: selectedAccount.value,
+      url,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    ElMessage.error(`启动失败：${message}`);
+    if (created) await (await backend()).abortTask(created.id, message).catch(() => undefined);
+  }
   await loadTasks();
 }
 
 function useCurrentPage(): void {
   if (address.value) link.value = address.value;
-}
-
-function normalizeUrl(value: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) return "";
-  return /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 }
 
 function go(): void {
@@ -711,6 +737,7 @@ body {
 .start { margin-left: auto; background: #0071e3; color: #fff; border: none; border-radius: 10px; padding: 10px 22px; font-size: 14px; font-weight: 600; }
 .start:disabled { background: #b9b9bf; }
 .hint { margin-top: 8px; max-width: 620px; text-align: right; font-size: 11.5px; color: #8e8e93; }
+.hint.error { color: #ff3b30; }
 
 .logs { margin-top: 10px; max-height: 340px; overflow: auto; }
 .logs-title { font-size: 12px; color: #86868b; margin-bottom: 6px; }
