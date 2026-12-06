@@ -88,6 +88,7 @@
         </div>
       </aside>
 
+      <div class="main-col">
       <main class="studio">
         <section class="compose">
           <div class="compose-head">
@@ -240,6 +241,7 @@
           <span>账号页面在这里打开</span>
         </div>
       </section>
+      </div>
     </div>
     </div>
 
@@ -1086,6 +1088,14 @@ body {
 .tb-btn:hover { background: var(--hover); }
 .tb-btn.danger:hover { background: #ff3b30; color: #fff; }
 .shell { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+.main-col { flex: 1; min-width: 0; display: flex; overflow: hidden; }
+@media (max-width: 1100px) {
+  .main-col { flex-direction: column; }
+  .studio { flex: 1 1 auto; }
+  .browser { width: 100% !important; height: 46%; border-left: none; border-top: 1px solid var(--browser-border); }
+  .browser.collapsed { height: 40px; }
+  .resizer { display: none; }
+}
 .sidebar {
   width: 230px; flex: none; background: var(--sidebar); border-right: 1px solid var(--border);
   padding: 14px 10px; display: flex; flex-direction: column; gap: 4px; overflow: auto;

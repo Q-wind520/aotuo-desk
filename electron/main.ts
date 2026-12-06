@@ -52,9 +52,10 @@ async function bootSidecar(): Promise<void> {
 }
 
 function createWindow(): void {
+  const debugSize = process.env.EXAM_CONSOLE_WINDOW?.split("x").map(Number);
   mainWindow = new BrowserWindow({
-    width: 1280,
-    height: 800,
+    width: debugSize?.[0] || 1280,
+    height: debugSize?.[1] || 800,
     title: "奥托作业台",
     frame: false,
     webPreferences: {
@@ -67,7 +68,7 @@ function createWindow(): void {
   } else {
     mainWindow.loadFile(path.join(__dirname, "../renderer/index.html"));
   }
-  mainWindow.maximize();
+  if (!debugSize) mainWindow.maximize();
   mainWindow.on("resize", () => {
     if (activeView) activeView.setBounds({ x: 0, y: 0, width: 0, height: 0 });
   });
