@@ -8,7 +8,11 @@ const candidates = [
   "python3",
   "python",
 ];
-const python = candidates.find((c) => (c.includes("/") || c.includes("\\") ? fs.existsSync(c) : true));
+const python = candidates.find((c) => {
+  if (c.includes("/") || c.includes("\\")) return fs.existsSync(c);
+  const probe = spawnSync(c, ["--version"], { stdio: "ignore" });
+  return probe.status === 0;
+});
 if (!python) {
   console.error("python interpreter not found");
   process.exit(1);
