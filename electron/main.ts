@@ -139,29 +139,46 @@ async function targetForView(view: Electron.WebContentsView, url: string) {
 ipcMain.handle(
   "tasks:start",
   async (_event, input: { id: number; account_id: string; url: string }) => {
-    if (!mainWindow) throw new Error("window not ready");
-    let view = views.get(input.account_id);
-    if (!view) {
-      view = createAccountView(
-        mainWindow,
-        { id: input.account_id, name: input.account_id, platform: "", url: input.url },
-        browserBounds,
-      );
-      views.set(input.account_id, view);
-      wireBrowserEvents(view);
-    } else if (view !== activeView) {
-      if (activeView) mainWindow.contentView.removeChildView(activeView);
-      mainWindow.contentView.addChildView(view);
-    }
-    activeView = view;
-    view.setBounds(browserBounds);
-    await view.webContents.loadURL(input.url);
+    const view = await ensureAccountView(input.account_id, input.url);
     const target = await targetForView(view, input.url);
     if (!target) throw new Error("no CDP target for account view");
     return sidecarRequest(`/tasks/${input.id}/start`, {
       method: "POST",
       body: JSON.stringify({ target_ws_url: target.webSocketDebuggerUrl }),
     });
+  },
+);
+
+async function ensureAccountView(accountId: string, url: string): Promise<Electron.WebContentsView> {
+  if (!mainWindow) throw new Error("window not ready");
+  let view = views.get(accountId);
+  if (!view) {
+    view = createAccountView(
+      mainWindow,
+      { id: accountId, name: accountId, platform: "", url },
+      browserBounds,
+    );
+    views.set(accountId, view);
+    wireBrowserEvents(view);
+  } else if (view !== activeView) {
+    if (activeView) mainWindow.contentView.removeChildView(activeView);
+    mainWindow.contentView.addChildView(view);
+  }
+  activeView = view;
+  view.setBounds(browserBounds);
+  await view.webContents.loadURL(url);
+  return view;
+}
+
+ipcMain.handle(
+  "accounts:open",
+  async (_event, input: { id: string; url: string }) => {
+    try {
+      await ensureAccountView(input.id, input.url);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: String(error) };
+    }
   },
 );
 

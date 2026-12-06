@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from . import db as database
 from . import secrets as secrets_store
 from . import store
+from .llm_check import check_api
 from .api_tasks import router as tasks_router
 
 
@@ -48,6 +49,14 @@ def create_app(db_path: str | None = None, token: str | None = None) -> FastAPI:
     )
 
     app.include_router(tasks_router)
+
+    @app.post("/settings/validate")
+    async def validate_settings(payload: dict = Body(default={})) -> dict:
+        base = payload.get("baseUrl") or database.get_setting(conn, "app_settings", {}).get("baseUrl", "")
+        key = payload.get("apiKey") or ""
+        if not key or key == "***":
+            key = secrets_store.get_api_key()
+        return await check_api(base, key)
 
     @app.get("/settings")
     def get_settings() -> dict:

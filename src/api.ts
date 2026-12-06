@@ -27,6 +27,7 @@ export type Api = {
   confirmTask: (id: number) => Promise<void>;
   getTaskEvents: (id: number) => Promise<{ step: string; level: string; detail: string; created_at: string }[]>;
   abortTask: (id: number, error: string) => Promise<void>;
+  validateConnection: (input: { baseUrl: string; apiKey: string }) => Promise<{ ok: boolean; error?: string }>;
 };
 
 export function createApi(baseUrl: string, token: string): Api {
@@ -71,6 +72,15 @@ export function createApi(baseUrl: string, token: string): Api {
     },
     async confirmTask(id) {
       await fetch(`${baseUrl}/tasks/${id}/confirm`, { method: "POST", headers });
+    },
+    async validateConnection(input) {
+      const response = await fetch(`${baseUrl}/settings/validate`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(input),
+      });
+      if (!response.ok) throw new Error(`validate: ${response.status}`);
+      return response.json();
     },
     async abortTask(id, error) {
       await fetch(`${baseUrl}/tasks/${id}/abort`, {

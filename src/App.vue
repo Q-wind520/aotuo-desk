@@ -73,8 +73,15 @@
 
       <main class="studio">
         <section class="compose">
-          <h1>新建任务</h1>
-          <p class="lead">四项条件就绪即可开始，顺序随意。</p>
+          <div class="compose-head">
+            <div>
+              <h1>新建任务</h1>
+              <p class="lead">四项条件就绪即可开始，顺序随意。</p>
+            </div>
+            <button class="ghost" @click="toggleInspector">
+              {{ inspectorHidden ? "显示任务" : "隐藏任务" }}
+            </button>
+          </div>
 
           <div class="reqs">
             <div class="req" :class="{ todo: !apiKeyReady }" @click="showApi = true">
@@ -133,7 +140,7 @@
           <div class="hint" v-else-if="!ready">四项条件齐备后「开始」可用</div>
         </section>
 
-        <aside class="inspector">
+        <aside class="inspector" v-if="!inspectorHidden">
           <div class="panel">
             <div class="panel-head">
               <span>当前任务</span>
@@ -210,7 +217,8 @@
         </p>
       </div>
       <template #footer>
-        <el-button @click="saveApi" :loading="saving">保存</el-button>
+        <el-button @click="testConnection" :loading="testing">测试连接</el-button>
+        <el-button type="primary" @click="saveApi" :loading="saving">保存</el-button>
       </template>
     </el-dialog>
 
@@ -279,7 +287,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { backend } from "./lib/backend";
 import { accountNameError, canStart, PLATFORMS, type Platform } from "./lib/platforms";
@@ -302,6 +310,8 @@ const selectedTask = ref<number | null>(null);
 const apiKeyReady = ref(false);
 const apiSummary = ref("");
 const saving = ref(false);
+const testing = ref(false);
+const inspectorHidden = ref(localStorage.getItem("exam-console-inspector") === "0");
 
 const showApi = ref(false);
 const showSettings = ref(false);
@@ -426,6 +436,27 @@ async function saveApi(): Promise<void> {
   } finally {
     saving.value = false;
   }
+}
+
+async function testConnection(): Promise<void> {
+  testing.value = true;
+  try {
+    const result = await (await backend()).validateConnection({
+      baseUrl: apiForm.baseUrl,
+      apiKey: apiForm.apiKey,
+    });
+    if (result.ok) ElMessage.success("连接成功");
+    else ElMessage.error(result.error || "连接失败");
+  } catch (error) {
+    ElMessage.error(`连接失败：${String(error)}`);
+  } finally {
+    testing.value = false;
+  }
+}
+
+function toggleInspector(): void {
+  inspectorHidden.value = !inspectorHidden.value;
+  localStorage.setItem("exam-console-inspector", inspectorHidden.value ? "0" : "1");
 }
 
 async function saveSettings(): Promise<void> {
@@ -645,6 +676,17 @@ function reportBounds(): void {
   });
 }
 
+watch([selectedAccount, selectedPlatform], async ([accountId]) => {
+  if (!accountId) return;
+  const account = accounts.value.find((a) => a.id === accountId);
+  if (!account) return;
+  const platform = platformById(account.platform);
+  const url = platform?.console || platform?.entry;
+  if (!url) return;
+  collapsed.value = false;
+  await (window as any).examConsole?.openAccount?.({ id: account.id, url });
+});
+
 let timer: number | undefined;
 onMounted(async () => {
   await loadSettings().catch(() => undefined);
@@ -709,6 +751,8 @@ body {
 
 .studio { flex: 1; padding: 26px 30px; overflow: auto; min-width: 0; display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
 .compose { flex: 1 1 420px; min-width: 280px; max-width: 680px; }
+.compose-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ghost { background: transparent; border: 1px solid #dcdce0; color: #6e6e73; border-radius: 8px; font-size: 12px; padding: 5px 10px; white-space: nowrap; }
 .inspector { flex: 1 1 320px; min-width: 260px; }
 .panel { background: #fff; border: 1px solid #e2e2e6; border-radius: 12px; padding: 14px 16px; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #86868b; margin-bottom: 10px; }

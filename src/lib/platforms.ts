@@ -2,14 +2,15 @@ export type Platform = {
   id: string;
   name: string;
   entry: string;
+  console?: string;
   supported: boolean;
   note?: string;
   custom?: boolean;
 };
 
 export const PLATFORMS: Platform[] = [
-  { id: "qingline", name: "清览题库", entry: "https://app.qingline.net/", supported: true },
-  { id: "yuketang", name: "雨课堂", entry: "https://changjiang.yuketang.cn/", supported: true },
+  { id: "qingline", name: "清览题库", entry: "https://app.qingline.net/", console: "https://app.qingline.net/student", supported: true },
+  { id: "yuketang", name: "雨课堂", entry: "https://changjiang.yuketang.cn/", console: "https://changjiang.yuketang.cn/v2/web/index", supported: true },
   { id: "zhidao", name: "知到", entry: "", supported: false, note: "即将支持" },
 ];
 
