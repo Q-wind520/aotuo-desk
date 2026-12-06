@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import store
 from .deadline import budget
@@ -75,6 +75,13 @@ async def run_task(
 
     try:
         await adapter.enter(driver)
+        if not settings.get("deadlineAt") and hasattr(adapter, "remaining_seconds"):
+            seconds = await adapter.remaining_seconds(driver)
+            if isinstance(seconds, int):
+                settings = {
+                    **settings,
+                    "deadlineAt": (_now(settings) + timedelta(seconds=seconds)).isoformat(),
+                }
         questions = await adapter.questions(driver)
 
         for index, question in enumerate(questions):
