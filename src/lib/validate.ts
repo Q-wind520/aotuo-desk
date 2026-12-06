@@ -16,6 +16,7 @@ export function linkError(value: string, platform?: Platform): string | null {
     return "链接格式不正确";
   }
   if (!/^https?:$/.test(url.protocol)) return "只支持 http/https 链接";
+  if (/\/(login|signin|passport)(\/|$)/i.test(url.pathname)) return "这是登录页，不是作业链接";
   if (!platform?.entry) return null;
   const entry = new URL(platform.entry);
   const host = url.hostname;

@@ -136,7 +136,8 @@
             </el-select>
             <button class="start" :disabled="!ready" @click="start">开始</button>
           </div>
-          <div class="hint error" v-if="linkIssue">{{ linkIssue }}</div>
+          <div class="hint error" v-if="needsLogin">当前浏览器停在登录页，请先扫码登录，再打开作业页</div>
+          <div class="hint error" v-else-if="linkIssue">{{ linkIssue }}</div>
           <div class="hint" v-else-if="!ready">四项条件齐备后「开始」可用</div>
         </section>
 
@@ -361,9 +362,11 @@ const selectedTaskProgress = computed(() => {
   return task ? `${task.progress}` : "";
 });
 const linkIssue = computed(() => linkError(link.value, platformById(selectedPlatform.value)));
+const needsLogin = computed(() => /\/(login|signin|passport)(\/|$|\?)/i.test(address.value));
 const ready = computed(
   () =>
     !linkIssue.value &&
+    !needsLogin.value &&
     canStart({
       apiKeyReady: apiKeyReady.value,
       platformId: selectedPlatform.value,
@@ -625,6 +628,10 @@ async function start(): Promise<void> {
 }
 
 function useCurrentPage(): void {
+  if (needsLogin.value) {
+    ElMessage.warning("当前是登录页，请先扫码登录并打开作业页");
+    return;
+  }
   if (address.value) link.value = address.value;
 }
 

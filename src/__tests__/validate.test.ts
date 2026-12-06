@@ -10,6 +10,7 @@ describe("linkError", () => {
     expect(linkError("bing.com", qingline)).toContain("不是");
     expect(linkError("not a url", qingline)).toContain("格式");
     expect(linkError("ftp://x", qingline)).toContain("http");
+    expect(linkError("https://app.qingline.net/login?redirect=%2Fstudent", qingline)).toContain("登录页");
   });
   it("normalizes missing schemes", () => {
     expect(normalizeUrl("bing.com")).toBe("https://bing.com");

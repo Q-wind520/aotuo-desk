@@ -83,12 +83,18 @@ class Runner:
                 confirm=lambda: False,
             )
             if out.get("status") == "awaiting_confirm":
+                verified = answered_ids(self.conn, self.task_id)
+                if not verified:
+                    store.set_task_status(
+                        self.conn, self.task_id, "failed",
+                        "没有识别到可作答的题目：可能未登录，或链接不是作业页",
+                    )
+                    store.add_log(
+                        self.conn, self.task_id, "error", "error",
+                        "没有识别到可作答的题目：可能未登录，或链接不是作业页",
+                    )
+                    return
                 if await self._wait_for_confirm():
-                    verified = answered_ids(self.conn, self.task_id)
-                    if not verified:
-                        store.set_task_status(self.conn, self.task_id, "failed", "no verified answers; submission blocked")
-                        store.add_log(self.conn, self.task_id, "submit", "error", "no verified answers; submission blocked")
-                        return
                     if hasattr(adapter, "sync_card"):
                         await adapter.sync_card(driver, verified)
                     await adapter.submit(driver)
