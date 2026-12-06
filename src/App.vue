@@ -1,122 +1,462 @@
 <template>
   <el-config-provider>
-    <div class="app-shell">
-      <header class="app-header">
-        <h1>考试工作台</h1>
-      </header>
-      <div class="app-main">
-        <aside class="app-side">
-          <el-alert
-            v-if="showGuide"
-            title="三步开始"
-            type="info"
-            :closable="true"
-            class="guide"
-            @close="dismissGuide"
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="brand">考试工作台</div>
+
+        <div class="section">
+          <div class="section-title">平台</div>
+          <div
+            v-for="platform in PLATFORMS"
+            :key="platform.id"
+            class="row"
+            :class="{ active: selectedPlatform === platform.id, muted: !platform.supported }"
+            @click="platform.supported && selectPlatform(platform.id)"
           >
-            1. 「设置」填 API 地址、Key 和模型并保存；2. 「账号」添加账号并扫码登录；
-            3. 「任务」选账号、粘贴链接，点「开始」。
-          </el-alert>
-          <el-tabs v-model="tab">
-            <el-tab-pane label="账号" name="accounts">
-              <AccountsPage />
-            </el-tab-pane>
-            <el-tab-pane label="任务" name="tasks">
-              <TasksPage />
-            </el-tab-pane>
-            <el-tab-pane label="设置" name="settings">
-              <SettingsPage />
-            </el-tab-pane>
-          </el-tabs>
-        </aside>
-        <section ref="browserHost" class="app-browser">
-          <span class="hint">浏览器区域</span>
-        </section>
-      </div>
+            <span class="dot" :class="{ on: accounts.some((a) => a.platform === platform.id) }"></span>
+            <span class="row-name">{{ platform.name }}</span>
+            <span class="row-sub">{{ platform.note || "" }}</span>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">账号</div>
+          <div class="search">
+            <span>⌕</span>
+            <input v-model="accountQuery" placeholder="搜索账号" />
+          </div>
+          <div
+            v-for="account in visibleAccounts"
+            :key="account.id"
+            class="row"
+            :class="{ active: selectedAccount === account.id }"
+            @click="selectAccount(account.id)"
+          >
+            <span class="dot on"></span>
+            <span class="row-name">{{ account.name }}</span>
+            <span class="row-sub">{{ platformName(account.platform) }}</span>
+          </div>
+          <div v-if="!visibleAccounts.length" class="empty">还没有账号</div>
+          <div class="add" v-if="selectedPlatform !== 'custom'" @click="showAddAccount = true">
+            ＋ 添加账号
+          </div>
+        </div>
+
+        <div class="section" v-if="tasks.length">
+          <div class="section-title">最近任务</div>
+          <div
+            v-for="task in tasks.slice(0, 5)"
+            :key="task.id"
+            class="row"
+            :class="{ active: selectedTask === task.id }"
+            @click="selectTask(task.id)"
+          >
+            <span class="dot" :class="{ on: task.status === 'completed' }"></span>
+            <span class="row-name">{{ task.status }}</span>
+            <span class="row-sub">{{ shortUrl(task.url) }}</span>
+          </div>
+        </div>
+
+        <div class="sidebar-footer" @click="showSettings = true">⚙ 设置</div>
+      </aside>
+
+      <main class="studio">
+        <h1>新建任务</h1>
+        <p class="lead">四项条件就绪即可开始，顺序随意。</p>
+
+        <div class="reqs">
+          <div class="req" :class="{ todo: !apiKeyReady }" @click="showApi = true">
+            <span class="num" :class="{ done: apiKeyReady }">{{ apiKeyReady ? "✓" : "1" }}</span>
+            <div class="txt">
+              <div class="k">API Key</div>
+              <div class="v">{{ apiKeyReady ? apiSummary : "尚未配置，点击填写" }}</div>
+            </div>
+            <span class="act">{{ apiKeyReady ? "更换" : "填写" }}</span>
+          </div>
+
+          <div class="req" :class="{ todo: !selectedPlatform }">
+            <span class="num" :class="{ done: !!selectedPlatform }">{{ selectedPlatform ? "✓" : "2" }}</span>
+            <div class="txt">
+              <div class="k">平台</div>
+              <div class="v">{{ selectedPlatform ? platformName(selectedPlatform) : "在左侧选择平台" }}</div>
+            </div>
+          </div>
+
+          <div class="req" :class="{ todo: !selectedAccount }" @click="selectedPlatform && (showAddAccount = !visibleAccounts.length)">
+            <span class="num" :class="{ done: !!selectedAccount }">{{ selectedAccount ? "✓" : "3" }}</span>
+            <div class="txt">
+              <div class="k">账号</div>
+              <div class="v">{{ accountLabel || "在左侧选择或添加账号" }}</div>
+            </div>
+          </div>
+
+          <div class="req" :class="{ todo: !link.trim() }">
+            <span class="num" :class="{ done: !!link.trim() }">{{ link.trim() ? "✓" : "4" }}</span>
+            <div class="txt link">
+              <div class="k">作业</div>
+              <input v-model="link" placeholder="粘贴作业链接" />
+            </div>
+            <span class="act" @click="link = ''">清空</span>
+          </div>
+        </div>
+
+        <div class="startbar">
+          <span class="mode">提交方式</span>
+          <el-select v-model="mode" size="small" style="width: 118px">
+            <el-option label="答完确认" value="confirm" />
+            <el-option label="全自动" value="auto" />
+            <el-option label="混合" value="hybrid" />
+          </el-select>
+          <button class="start" :disabled="!ready" @click="start">开始</button>
+        </div>
+        <div class="hint" v-if="!ready">四项条件齐备后「开始」可用</div>
+
+        <div class="logs" v-if="logs.length">
+          <div class="logs-title">运行日志</div>
+          <div v-for="(line, i) in logs" :key="i" class="log-line">
+            <span class="log-step">{{ line.step }}</span>
+            <span class="log-level" :class="line.level">{{ line.level }}</span>
+            <span class="log-detail">{{ line.detail }}</span>
+          </div>
+        </div>
+      </main>
+
+      <section class="browser" :class="{ collapsed }">
+        <div class="browser-bar">
+          <span v-if="!collapsed">浏览器</span>
+          <button class="collapse" @click="toggleBrowser">{{ collapsed ? "‹" : "收起 ›" }}</button>
+        </div>
+        <div v-show="!collapsed" ref="browserHost" class="browser-host">
+          <span>账号页面在这里打开</span>
+        </div>
+      </section>
     </div>
+
+    <el-dialog v-model="showApi" title="配置模型 API" width="520px" :close-on-click-modal="false">
+      <div class="api-form">
+        <label>API 地址</label>
+        <el-input v-model="apiForm.baseUrl" placeholder="https://api.deepseek.com" />
+        <label>API Key</label>
+        <el-input v-model="apiForm.apiKey" type="password" show-password placeholder="sk-..." />
+        <label>模型</label>
+        <el-input v-model="apiForm.model" placeholder="deepseek-chat" />
+        <p class="api-hint">
+          默认使用 DeepSeek，可在
+          <a href="https://platform.deepseek.com/api_keys" target="_blank">platform.deepseek.com/api_keys</a>
+          申请 Key。
+        </p>
+      </div>
+      <template #footer>
+        <el-button @click="saveApi" :loading="saving">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="showAddAccount" title="添加账号" width="420px">
+      <el-form label-width="60px">
+        <el-form-item label="平台">
+          <span>{{ platformName(selectedPlatform) }}</span>
+        </el-form-item>
+        <el-form-item label="名称">
+          <el-input v-model="newAccountName" placeholder="例如：示例用户" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showAddAccount = false">取消</el-button>
+        <el-button type="primary" @click="addAccount">添加并登录</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="showSettings" title="设置" width="480px">
+      <el-form label-width="100px">
+        <el-form-item label="文本模型">
+          <el-input v-model="settings.model" />
+        </el-form-item>
+        <el-form-item label="视觉模型">
+          <el-input v-model="settings.visionModel" placeholder="留空则不用截图识别" />
+        </el-form-item>
+        <el-form-item label="最大并发">
+          <el-input-number v-model="settings.concurrency" :min="1" :max="20" />
+        </el-form-item>
+        <el-form-item label="演练模式">
+          <el-switch v-model="settings.dryRun" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button type="primary" @click="saveSettings">保存</el-button>
+      </template>
+    </el-dialog>
   </el-config-provider>
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from "vue";
-import AccountsPage from "./pages/AccountsPage.vue";
-import SettingsPage from "./pages/SettingsPage.vue";
-import TasksPage from "./pages/TasksPage.vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { ElMessage } from "element-plus";
+import { backend } from "./lib/backend";
+import { canStart, PLATFORMS, platformById } from "./lib/platforms";
+import type { Task } from "./api";
 
-const tab = ref("accounts");
-const showGuide = ref(localStorage.getItem("exam-console-guided") !== "1");
+type Account = { id: string; name: string; platform: string };
 
-function dismissGuide(): void {
-  localStorage.setItem("exam-console-guided", "1");
-  showGuide.value = false;
-}
+const accounts = ref<Account[]>([]);
+const tasks = ref<Task[]>([]);
+const logs = ref<{ step: string; level: string; detail: string }[]>([]);
+const selectedPlatform = ref("qingline");
+const selectedAccount = ref("");
+const accountQuery = ref("");
+const link = ref("");
+const mode = ref("confirm");
+const selectedTask = ref<number | null>(null);
+const apiKeyReady = ref(false);
+const apiSummary = ref("");
+const saving = ref(false);
+
+const showApi = ref(false);
+const showSettings = ref(false);
+const showAddAccount = ref(false);
+const newAccountName = ref("");
+const collapsed = ref(false);
 const browserHost = ref<HTMLElement | null>(null);
-let observer: ResizeObserver | null = null;
+
+const settings = reactive({
+  baseUrl: "https://api.deepseek.com",
+  model: "deepseek-chat",
+  visionModel: "",
+  concurrency: 3,
+  dryRun: false,
+});
+const apiForm = reactive({ baseUrl: "https://api.deepseek.com", apiKey: "", model: "deepseek-chat" });
+
+const visibleAccounts = computed(() => {
+  const query = accountQuery.value.trim().toLowerCase();
+  if (query) {
+    return accounts.value.filter((a) => a.name.toLowerCase().includes(query));
+  }
+  return accounts.value.filter((a) => a.platform === selectedPlatform.value);
+});
+const accountLabel = computed(() => {
+  const account = accounts.value.find((a) => a.id === selectedAccount.value);
+  return account ? `${account.name} · ${platformName(account.platform)}` : "";
+});
+const ready = computed(() =>
+  canStart({
+    apiKeyReady: apiKeyReady.value,
+    platformId: selectedPlatform.value,
+    accountId: selectedAccount.value,
+    link: link.value,
+  }),
+);
+
+function platformName(id: string): string {
+  return platformById(id)?.name ?? id;
+}
+function shortUrl(url: string): string {
+  return url.replace(/^https?:\/\//, "").slice(0, 18);
+}
+
+async function loadSettings(): Promise<void> {
+  const saved = await (await backend()).getSettings();
+  Object.assign(settings, saved);
+  apiKeyReady.value = saved.apiKey === "***";
+  apiSummary.value = `${saved.model || "模型"} · ${(saved.baseUrl || "").replace(/^https?:\/\//, "")}`;
+  if (saved.baseUrl) apiForm.baseUrl = saved.baseUrl;
+  if (saved.model) apiForm.model = saved.model;
+  if (!apiKeyReady.value) showApi.value = true;
+}
+
+async function saveApi(): Promise<void> {
+  if (!apiKeyReady.value && !apiForm.apiKey.trim()) {
+    ElMessage.warning("请先填写 API Key");
+    return;
+  }
+  saving.value = true;
+  try {
+    const current = await (await backend()).getSettings();
+    await (await backend()).saveSettings({
+      ...current,
+      baseUrl: apiForm.baseUrl,
+      apiKey: apiForm.apiKey || "***",
+      model: apiForm.model,
+    } as any);
+    apiKeyReady.value = true;
+    apiSummary.value = `${apiForm.model} · ${apiForm.baseUrl.replace(/^https?:\/\//, "")}`;
+    settings.baseUrl = apiForm.baseUrl;
+    settings.model = apiForm.model;
+    showApi.value = false;
+    ElMessage.success("已保存");
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function saveSettings(): Promise<void> {
+  const current = await (await backend()).getSettings();
+  await (await backend()).saveSettings({ ...current, ...settings } as any);
+  showSettings.value = false;
+  ElMessage.success("已保存");
+}
+
+async function loadAccounts(): Promise<void> {
+  accounts.value = await (window as any).examConsole.listAccounts();
+  if (!selectedAccount.value) {
+    const first = accounts.value.find((a) => a.platform === selectedPlatform.value);
+    if (first) selectedAccount.value = first.id;
+  }
+}
+
+async function addAccount(): Promise<void> {
+  if (!newAccountName.value.trim()) return;
+  const entry = platformById(selectedPlatform.value)?.entry || "";
+  const account = await (window as any).examConsole.addAccount({
+    name: newAccountName.value.trim(),
+    platform: selectedPlatform.value,
+    url: entry,
+  });
+  newAccountName.value = "";
+  showAddAccount.value = false;
+  collapsed.value = false;
+  await loadAccounts();
+  selectedAccount.value = account.id;
+}
+
+async function loadTasks(): Promise<void> {
+  tasks.value = await (await backend()).listTasks();
+  if (selectedTask.value) logs.value = await (await backend()).getTaskEvents(selectedTask.value);
+}
+
+async function selectTask(id: number): Promise<void> {
+  selectedTask.value = id;
+  logs.value = await (await backend()).getTaskEvents(id);
+}
+
+function selectPlatform(id: string): void {
+  selectedPlatform.value = id;
+  const first = accounts.value.find((a) => a.platform === id);
+  selectedAccount.value = first ? first.id : "";
+}
+
+function selectAccount(id: string): void {
+  selectedAccount.value = id;
+  const account = accounts.value.find((a) => a.id === id);
+  if (account) selectedPlatform.value = account.platform;
+}
+
+async function start(): Promise<void> {
+  if (!ready.value) return;
+  const created = await (await backend()).createTask({
+    account_id: selectedAccount.value,
+    url: link.value.trim(),
+    mode: mode.value,
+  });
+  selectedTask.value = created.id;
+  collapsed.value = false;
+  await (window as any).examConsole.startTask({
+    id: created.id,
+    account_id: selectedAccount.value,
+    url: link.value.trim(),
+  });
+  await loadTasks();
+}
+
+function toggleBrowser(): void {
+  collapsed.value = !collapsed.value;
+  setTimeout(reportBounds, 0);
+}
 
 function reportBounds(): void {
   const el = browserHost.value;
-  if (!el) return;
-  const rect = el.getBoundingClientRect();
+  const rect = el ? el.getBoundingClientRect() : null;
   (window as any).examConsole?.setBrowserBounds?.({
-    x: Math.round(rect.left),
-    y: Math.round(rect.top),
-    width: Math.round(rect.width),
-    height: Math.round(rect.height),
+    x: rect && !collapsed.value ? Math.round(rect.left) : 0,
+    y: rect && !collapsed.value ? Math.round(rect.top) : 0,
+    width: rect && !collapsed.value ? Math.round(rect.width) : 0,
+    height: rect && !collapsed.value ? Math.round(rect.height) : 0,
   });
 }
 
-onMounted(() => {
+let timer: number | undefined;
+onMounted(async () => {
+  await loadSettings().catch(() => undefined);
+  await loadAccounts().catch(() => undefined);
+  await loadTasks().catch(() => undefined);
   reportBounds();
-  observer = new ResizeObserver(reportBounds);
+  const observer = new ResizeObserver(reportBounds);
   if (browserHost.value) observer.observe(browserHost.value);
   window.addEventListener("resize", reportBounds);
+  timer = window.setInterval(() => {
+    loadTasks().catch(() => undefined);
+  }, 2000);
 });
 
 onBeforeUnmount(() => {
-  observer?.disconnect();
+  if (timer) window.clearInterval(timer);
   window.removeEventListener("resize", reportBounds);
 });
 </script>
 
 <style>
+* { box-sizing: border-box; }
 body {
   margin: 0;
-  font-family: system-ui, sans-serif;
-  background: #f5f7fa;
+  background: #f5f5f7;
+  color: #1d1d1f;
+  font-family: -apple-system, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
 }
-.app-header {
-  padding: 16px 24px;
-  background: #fff;
-  border-bottom: 1px solid #e4e7ed;
+.shell { display: flex; height: 100vh; overflow: hidden; }
+.sidebar {
+  width: 230px; flex: none; background: #f2f2f4; border-right: 1px solid #e3e3e6;
+  padding: 14px 10px; display: flex; flex-direction: column; gap: 4px; overflow: auto;
 }
-.app-header h1 {
-  margin: 0;
-  font-size: 18px;
-}
-.app-main {
-  display: flex;
-  height: calc(100vh - 57px);
-}
-.guide {
-  margin-bottom: 12px;
-}
-.app-side {
-  width: 400px;
-  flex: none;
-  overflow: auto;
-  padding: 16px;
-  box-sizing: border-box;
-  background: #f5f7fa;
-}
-.app-browser {
-  flex: 1;
-  background: #1f1f1f;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.app-browser .hint {
-  color: #888;
-  font-size: 12px;
-}
+.brand { font-size: 14px; font-weight: 650; padding: 4px 8px 12px; }
+.section { margin-bottom: 6px; }
+.section-title { font-size: 11px; letter-spacing: .04em; color: #86868b; font-weight: 600; padding: 8px 8px 4px; }
+.row { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; font-size: 13px; cursor: default; }
+.row:hover { background: #e8e8ec; }
+.row.active { background: #e2e2e7; }
+.row.muted { color: #b0b0b5; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: #c7c7cc; flex: none; }
+.dot.on { background: #34c759; }
+.row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-sub { margin-left: auto; font-size: 11px; color: #8e8e93; }
+.search { display: flex; align-items: center; gap: 6px; margin: 4px 6px 8px; padding: 5px 8px; background: #fff; border: 1px solid #dcdce0; border-radius: 8px; font-size: 12px; color: #8e8e93; }
+.search input { border: none; outline: none; background: transparent; font-size: 12.5px; width: 100%; }
+.empty { font-size: 12px; color: #a0a0a5; padding: 4px 10px; }
+.add { font-size: 12.5px; color: #0071e3; padding: 7px 8px; cursor: default; }
+.sidebar-footer { margin-top: auto; padding: 10px 8px; font-size: 12.5px; color: #6e6e73; cursor: default; }
+
+.studio { flex: 1; padding: 26px 30px; overflow: auto; min-width: 0; }
+.studio h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.01em; }
+.lead { margin: 6px 0 20px; font-size: 13px; color: #6e6e73; }
+.reqs { display: flex; flex-direction: column; gap: 10px; max-width: 620px; }
+.req { display: flex; align-items: center; gap: 12px; background: #fff; border: 1px solid #e2e2e6; border-radius: 12px; padding: 13px 14px; }
+.req.todo { border-style: dashed; background: #fbfbfc; }
+.num { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600; background: #f0f0f3; color: #8e8e93; flex: none; }
+.num.done { background: #e8f8ec; color: #1a7f37; }
+.txt { flex: 1; min-width: 0; }
+.k { font-size: 11px; color: #86868b; margin-bottom: 2px; }
+.v { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.txt.link input { border: none; outline: none; font-size: 13.5px; width: 100%; background: transparent; }
+.act { font-size: 12.5px; color: #0071e3; cursor: default; }
+.startbar { display: flex; align-items: center; gap: 12px; margin-top: 18px; max-width: 620px; }
+.mode { font-size: 12.5px; color: #6e6e73; }
+.start { margin-left: auto; background: #0071e3; color: #fff; border: none; border-radius: 10px; padding: 10px 22px; font-size: 14px; font-weight: 600; }
+.start:disabled { background: #b9b9bf; }
+.hint { margin-top: 8px; max-width: 620px; text-align: right; font-size: 11.5px; color: #8e8e93; }
+
+.logs { margin-top: 20px; max-width: 620px; background: #fff; border: 1px solid #e2e2e6; border-radius: 12px; padding: 10px 14px; max-height: 200px; overflow: auto; }
+.logs-title { font-size: 12px; color: #86868b; margin-bottom: 6px; }
+.log-line { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11.5px; line-height: 1.8; }
+.log-step { display: inline-block; width: 66px; color: #909399; }
+.log-level { display: inline-block; width: 58px; color: #34c759; }
+.log-level.error { color: #ff3b30; }
+.log-level.warning { color: #ff9500; }
+.log-detail { color: #3a3a3c; }
+
+.browser { flex: none; width: 300px; background: #1d1d1f; color: #8e8e93; display: flex; flex-direction: column; border-left: 1px solid #d2d2d7; transition: width .18s ease; }
+.browser.collapsed { width: 40px; }
+.browser-bar { height: 34px; display: flex; align-items: center; padding: 0 10px; border-bottom: 1px solid #333; font-size: 11.5px; }
+.collapse { margin-left: auto; background: transparent; border: none; color: #0a84ff; font-size: 12px; }
+.browser-host { flex: 1; display: grid; place-items: center; font-size: 12px; }
+.api-form { display: flex; flex-direction: column; gap: 8px; }
+.api-form label { font-size: 12px; color: #6e6e73; }
+.api-hint { font-size: 12px; color: #8e8e93; margin: 4px 0 0; }
 </style>
