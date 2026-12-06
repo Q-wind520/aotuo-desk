@@ -4,6 +4,13 @@
 
 当前进度：计划 1/3（地基）。账号、分区、CDP 真实输入、设置页与冒烟已可用；任务引擎与平台适配在计划 2/3。
 
+## 下载
+
+- GitHub Releases：https://github.com/Q-wind520/aotuo-desk-releases/releases
+- Gitee Releases：https://gitee.com/q_wind520/aotuo-desk-releases/releases
+
+源码仓库为私有；公开仓库只放安装包、更新日志与说明。
+
 ## 环境
 
 - Node 20+
