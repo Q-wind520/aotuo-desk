@@ -4,6 +4,8 @@ import path from "node:path";
 import { createAccountView } from "./account-view";
 import type { Account } from "./accounts";
 
+app.commandLine.appendSwitch("remote-debugging-port", "9222");
+
 let mainWindow: BrowserWindow | null = null;
 const accounts: Account[] = [];
 
