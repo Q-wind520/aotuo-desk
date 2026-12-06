@@ -8,7 +8,8 @@
     "build": "electron-vite build",
     "test:unit": "vitest run",
     "test": "npm run test:unit && (cd backend && ../.venv/bin/python -m pytest -q)",
-    "smoke": ".venv/bin/python scripts/cdp_smoke.py --setup-account --url file://$PWD/scripts/fixture.html"
+    "smoke": ".venv/bin/python scripts/cdp_smoke.py --setup-account --url file://$PWD/scripts/fixture.html",
+    "e2e:fixture": ".venv/bin/python scripts/e2e_fixture.py"
   },
   "dependencies": {
     "element-plus": "^2.8.8",
