@@ -67,6 +67,9 @@ class CdpSession:
                 raise RuntimeError(f"{method}: {payload['error']}")
             return payload.get("result", {})
 
+    async def navigate(self, url: str) -> None:
+        await self._send("Page.navigate", {"url": url})
+
     async def click(self, x: int, y: int) -> None:
         base = {"x": x, "y": y, "button": "left", "clickCount": 1}
         await self._send("Input.dispatchMouseEvent", {**base, "type": "mousePressed"})

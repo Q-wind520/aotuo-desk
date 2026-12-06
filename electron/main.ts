@@ -15,7 +15,7 @@ function createWindow(): void {
     height: 800,
     title: "Exam Console",
     webPreferences: {
-      preload: path.join(__dirname, "../preload/index.js"),
+      preload: path.join(__dirname, "../preload/preload.js"),
     },
   });
 

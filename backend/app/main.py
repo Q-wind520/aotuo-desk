@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import secrets
 import socket
 import sys
@@ -51,7 +52,10 @@ def create_app(db_path: str | None = None, token: str | None = None) -> FastAPI:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="exam-console-sidecar")
-    parser.add_argument("--db", default=None)
+    parser.add_argument(
+        "--db",
+        default=os.path.expanduser("~/.local/share/exam-console/exam.db"),
+    )
     args = parser.parse_args(argv)
 
     token = secrets.token_urlsafe(32)

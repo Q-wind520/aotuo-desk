@@ -38,3 +38,12 @@ async def test_insert_text_uses_input_insert_text():
     await session.insert_text("你好")
     assert ws.sent[0]["method"] == "Input.insertText"
     assert ws.sent[0]["params"]["text"] == "你好"
+
+
+@pytest.mark.asyncio
+async def test_navigate_uses_page_navigate():
+    ws = FakeWS()
+    session = CdpSession.from_socket(ws)
+    await session.navigate("https://example.com")
+    assert ws.sent[0]["method"] == "Page.navigate"
+    assert ws.sent[0]["params"]["url"] == "https://example.com"
