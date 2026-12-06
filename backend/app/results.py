@@ -3,14 +3,30 @@ import re
 from . import store
 from .memory import fingerprint
 
-SCORE = re.compile(r"(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)")
+SCORE_LABELED = re.compile(r"(?:得分|成绩|分数)[^0-9]{0,8}(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)")
+SCORE_BARE = re.compile(r"(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)")
 
 
 async def read_result(driver, platform: str) -> dict:
     text = str(await driver.evaluate("document.body.innerText || ''") or "")
     if platform == "qingline":
-        text = str(await driver.evaluate("((document.querySelector('.sheng_time') || {}).innerText || document.body.innerText || '')") or text)
-    match = SCORE.search(text)
+        score_text = str(
+            await driver.evaluate(
+                "((document.querySelector('.score, .exam_score') || {}).innerText || '')"
+            )
+            or ""
+        )
+        text = score_text or text
+        if score_text:
+            match = SCORE_LABELED.search(text) or SCORE_BARE.search(text)
+        else:
+            match = SCORE_LABELED.search(text)
+            if not match and ("得分" in text or "成绩" in text):
+                match = SCORE_BARE.search(text)
+    else:
+        match = SCORE_LABELED.search(text)
+        if not match and ("得分" in text or "成绩" in text):
+            match = SCORE_BARE.search(text)
     if not match:
         return {"score": None, "total": None, "per_question": None, "available": False}
     return {

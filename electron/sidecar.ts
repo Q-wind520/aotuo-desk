@@ -61,7 +61,7 @@ export function startSidecar(opts: {
     const child = spawn(
       opts.python ?? "python3",
       args,
-      { cwd: opts.backendDir, stdio: ["ignore", "pipe", "pipe"] },
+      { cwd: opts.frozen ? undefined : opts.backendDir, stdio: ["ignore", "pipe", "pipe"] },
     );
 
     let buffer = "";

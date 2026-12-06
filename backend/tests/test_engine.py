@@ -183,3 +183,32 @@ async def test_dry_run_writes_no_questions(tmp_path):
                    settings={"submitMode": "auto", "dryRun": True, "confidenceThreshold": 0.6},
                    should_stop=lambda: False, confirm=lambda: True)
     assert conn.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 0
+
+
+@pytest.mark.asyncio
+async def test_sync_card_gets_only_answered_ids(tmp_path):
+    conn = db.connect(str(tmp_path / "a.db")); store.init_schema(conn)
+    aid = store.create_account(conn, "A", "fixture")
+    tid = store.create_task(conn, aid, "u", "auto", None)
+
+    class Adapter(FakeAdapter):
+        def __init__(self):
+            super().__init__(count=2)
+            self.sync = None
+
+        async def verify(self, driver, ref, values):
+            return ref["external_id"] != "q1"
+
+        async def sync_card(self, driver, answered):
+            self.sync = answered
+
+    adapter = Adapter()
+
+    async def solve(q, s):
+        return {"answer": ["A"], "confidence": 0.9, "rationale": ""}
+
+    out = await run_task(conn, tid, adapter=adapter, driver=None, solve_fn=solve,
+                         settings={"submitMode": "auto", "dryRun": False, "confidenceThreshold": 0.6},
+                         should_stop=lambda: False, confirm=lambda: True)
+    assert out["submitted"] is True
+    assert adapter.sync == ["q2"]

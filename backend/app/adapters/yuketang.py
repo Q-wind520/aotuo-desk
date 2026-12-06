@@ -73,52 +73,69 @@ class YuketangAdapter:
             )
             return
         if ptype == 2:
-            await driver.evaluate(
-                f"""
-                (() => {{
-                  {_item(ref)}
-                  if (!item) return 'no-item';
-                  [...item.querySelectorAll('input[type=checkbox]')].forEach((i) => {{ if (i.checked) i.click(); }});
-                  return 'cleared';
-                }})()
-                """
-            )
-            await asyncio.sleep(0.3)
-            for value in values:
+            checked = json.loads(
                 await driver.evaluate(
                     f"""
                     (() => {{
                       {_item(ref)}
-                      if (!item) return 'no-item';
-                      const el = [...item.querySelectorAll('input[type=checkbox]')]
-                        .find((i) => i.value === {json.dumps(value)});
-                      if (el && !el.checked) el.click();
-                      return 'ok';
+                      if (!item) return '[]';
+                      return JSON.stringify([...item.querySelectorAll('input[type=checkbox]')]
+                        .filter((i) => i.checked).map((i) => i.value));
                     }})()
                     """
+                )
+                or "[]"
+            )
+            for value in checked:
+                await self._click(
+                    driver,
+                    f"""
+                    (() => {{
+                      {_item(ref)}
+                      if (!item) return 'null';
+                      const el = [...item.querySelectorAll('input[type=checkbox]')]
+                        .find((i) => i.value === {json.dumps(value)});
+                      if (!el) return 'null';
+                      const r = el.getBoundingClientRect();
+                      return JSON.stringify({{x:r.x,y:r.y,width:r.width,height:r.height}});
+                    }})()
+                    """,
+                )
+                await asyncio.sleep(0.3)
+            for value in values:
+                await self._click(
+                    driver,
+                    f"""
+                    (() => {{
+                      {_item(ref)}
+                      if (!item) return 'null';
+                      const el = [...item.querySelectorAll('input[type=checkbox]')]
+                        .find((i) => i.value === {json.dumps(value)});
+                      if (!el) return 'null';
+                      const r = el.getBoundingClientRect();
+                      return JSON.stringify({{x:r.x,y:r.y,width:r.width,height:r.height}});
+                    }})()
+                    """,
                 )
                 await asyncio.sleep(0.35)
             return
         if ptype == 4:
-            await driver.evaluate(
-                f"""
-                (() => {{
-                  {_item(ref)}
-                  if (!item) return 'no-item';
-                  const vals = {json.dumps(values, ensure_ascii=False)};
-                  const ins = [...item.querySelectorAll('input.blank-item-dynamic')];
-                  ins.forEach((inp, i) => {{
-                    if (i >= vals.length) return;
-                    inp.focus();
-                    inp.value = vals[i];
-                    inp.dispatchEvent(new Event('input', {{bubbles:true}}));
-                    inp.dispatchEvent(new Event('change', {{bubbles:true}}));
-                  }});
-                  if (ins.length) ins[Math.min(vals.length, ins.length) - 1].blur();
-                  return 'ok';
-                }})()
-                """
-            )
+            for index, value in enumerate(values):
+                await self._click(
+                    driver,
+                    f"""
+                    (() => {{
+                      {_item(ref)}
+                      if (!item) return 'null';
+                      const el = item.querySelectorAll('input.blank-item-dynamic')[{index}];
+                      if (!el) return 'null';
+                      const r = el.getBoundingClientRect();
+                      return JSON.stringify({{x:r.x,y:r.y,width:r.width,height:r.height}});
+                    }})()
+                    """,
+                )
+                await driver.type_text(value)
+                await asyncio.sleep(0.2)
             return
         if ptype == 5:
             html = "".join(f"<p>{v}</p>" for v in values)
@@ -143,21 +160,33 @@ class YuketangAdapter:
             )
 
     async def verify(self, driver, ref: dict, values: list[str]) -> bool:
+        ptype = ref.get("type")
         raw = await driver.evaluate(
             f"""
             (() => {{
               {_item(ref)}
               if (!item) return 'null';
               const vm = item.__vue__;
-              return JSON.stringify(vm ? vm.item.result ?? null : null);
+              const inputs = [...item.querySelectorAll('input')];
+              return JSON.stringify({{
+                checked: inputs.filter((i) => i.checked).map((i) => i.value),
+                blanks: [...item.querySelectorAll('input.blank-item-dynamic')].map((i) => i.value),
+                result: vm ? vm.item.result ?? null : null,
+              }});
             }})()
             """
         )
         try:
-            result = json.loads(raw or "null")
+            state = json.loads(raw or "null")
         except json.JSONDecodeError:
             return False
-        return bool(result)
+        if not state:
+            return False
+        if ptype in (1, 2, 6):
+            return sorted(state.get("checked") or []) == sorted(values)
+        if ptype == 4:
+            return (state.get("blanks") or []) == list(values)
+        return bool(state.get("result"))
 
     async def submit(self, driver) -> None:
         await self._click(

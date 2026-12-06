@@ -1,40 +1,37 @@
+import json
 import pytest
 from app.adapters.yuketang import YuketangAdapter
 
 
 class Stub:
-    def __init__(self):
+    def __init__(self, questions=None):
         self.ops = []
+        self.questions = questions or []
 
-    async def navigate(self, url): self.ops.append(("nav", url))
-    async def evaluate(self, expr): self.ops.append(("eval", expr)); return "true"
+    async def evaluate(self, expr):
+        self.ops.append(("eval", expr))
+        if "getBoundingClientRect" in expr:
+            return json.dumps({"x": 1, "y": 1, "width": 2, "height": 2})
+        if "exercise-item')].map" in expr:
+            return json.dumps(self.questions)
+        return "ok"
+
     async def click(self, x, y): self.ops.append(("click", x, y))
     async def type_text(self, text): self.ops.append(("type", text))
     async def press(self, key): self.ops.append(("press", key))
+    async def navigate(self, url): self.ops.append(("nav", url))
     async def screenshot(self): return b""
 
 
 @pytest.mark.asyncio
-async def test_multi_choice_clears_and_clicks_each_option():
+async def test_single_choice_uses_cdp_click():
     driver = Stub()
-    adapter = YuketangAdapter()
-    await adapter.answer(driver, {"type": 2, "external_id": "q2"}, ["A", "B"])
-    checkbox_calls = [op[1] for op in driver.ops if op[0] == "eval" and "checkbox" in op[1]]
-    assert len(checkbox_calls) == 3
-    assert any('"A"' in expr for expr in checkbox_calls)
-    assert any('"B"' in expr for expr in checkbox_calls)
+    await YuketangAdapter().answer(driver, {"type": 1, "external_id": "q1"}, ["A"])
+    assert len([op for op in driver.ops if op[0] == "click"]) == 1
 
 
 @pytest.mark.asyncio
-async def test_fill_dispatches_events(monkeypatch):
-    driver = Stub()
-    adapter = YuketangAdapter()
-    seen = {}
-
-    async def fake_eval(expr):
-        seen["expr"] = expr
-        return "true"
-
-    monkeypatch.setattr(driver, "evaluate", fake_eval)
-    await adapter.answer(driver, {"type": 4}, ["北京"])
-    assert "dispatchEvent" in seen["expr"]
+async def test_questions_parse_problem_items():
+    payload = [{"external_id": "q1", "stem": "1+1", "type": 1, "options": [{"key": "A", "text": "2"}]}]
+    driver = Stub(questions=payload)
+    assert await YuketangAdapter().questions(driver) == payload

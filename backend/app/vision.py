@@ -4,10 +4,14 @@ import httpx
 
 from .solver import SYSTEM_PROMPT, SolveError, parse_answer
 
-SYSTEM_FONTS = (
+GENERIC_FONTS = {
     "system-ui", "-apple-system", "sans-serif", "serif", "monospace",
-    "arial", "segoe ui", "microsoft yahei", "pingfang sc", "noto sans",
-    "source han", "simsun", "simhei", "宋体", "微软雅黑",
+    "cursive", "fantasy", "ui-sans-serif", "ui-serif", "ui-monospace",
+}
+COMMON_HINTS = (
+    "arial", "helvetica", "roboto", "ubuntu", "noto", "dejavu", "liberation",
+    "wenquanyi", "pingfang", "yahei", "simsun", "simhei", "source han",
+    "segoe", "inter", "droid", "microsoft", "songti", "heiti",
 )
 
 
@@ -25,11 +29,18 @@ def looks_obfuscated(text: str) -> bool:
 
 async def page_uses_custom_font(driver, selector: str) -> bool:
     raw = await driver.evaluate(
-        f"getComputedStyle(document.querySelector({selector!r})).fontFamily"
+        f"""
+        (() => {{
+          const el = document.querySelector({selector!r});
+          return el ? getComputedStyle(el).fontFamily : '';
+        }})()
+        """
     )
     family = str(raw or "").lower()
     first = family.split(",")[0].strip().strip('"').strip("'")
-    return bool(first) and first not in SYSTEM_FONTS
+    if not first or first in GENERIC_FONTS:
+        return False
+    return not any(hint in first for hint in COMMON_HINTS)
 
 
 async def solve_vision(settings: dict, question: dict, image_png: bytes, transport=None) -> dict:
@@ -63,13 +74,33 @@ async def solve_vision(settings: dict, question: dict, image_png: bytes, transpo
         raise VisionError(str(exc)) from exc
 
 
+async def transcribe(driver, settings: dict) -> str:
+    png = await driver.screenshot()
+    data_uri = "data:image/png;base64," + base64.b64encode(png).decode()
+    payload = {
+        "model": settings.get("visionModel") or settings.get("model"),
+        "messages": [
+            {"role": "system", "content": "只转写图片中的题目文字，不要作答，不要解释。"},
+            {"role": "user", "content": [
+                {"type": "text", "text": "请转写这张图片里的题目。"},
+                {"type": "image_url", "image_url": {"url": data_uri}},
+            ]},
+        ],
+        "temperature": 0,
+    }
+    headers = {"Authorization": f"Bearer {settings.get('apiKey', '')}"}
+    url = settings["baseUrl"].rstrip("/") + "/chat/completions"
+    async with httpx.AsyncClient(timeout=90) as client:
+        try:
+            response = await client.post(url, json=payload, headers=headers)
+            response.raise_for_status()
+            return response.json()["choices"][0]["message"]["content"].strip()
+        except Exception as exc:  # noqa: BLE001
+            raise VisionError(str(exc)) from exc
+
+
 async def read_stem(driver, selector: str, settings: dict) -> str:
     text = str(await driver.evaluate(f"(document.querySelector({selector!r}) || {{}}).innerText || ''") or "")
     if not looks_obfuscated(text) and not await page_uses_custom_font(driver, selector):
         return text
-    try:
-        png = await driver.screenshot()
-        result = await solve_vision(settings, {"stem": text}, png)
-    except VisionError:
-        raise
-    return result.get("rationale") or text
+    return await transcribe(driver, settings)

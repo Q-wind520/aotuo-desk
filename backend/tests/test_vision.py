@@ -18,6 +18,15 @@ async def test_custom_font_is_flagged():
 
 
 @pytest.mark.asyncio
+async def test_common_cjk_font_is_not_flagged():
+    class D:
+        async def evaluate(self, expr):
+            return '"Noto Sans CJK SC", sans-serif'
+
+    assert await page_uses_custom_font(D(), ".stem") is False
+
+
+@pytest.mark.asyncio
 async def test_vision_sends_image_url():
     seen = {}
 

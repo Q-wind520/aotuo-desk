@@ -152,17 +152,18 @@ class QinglineAdapter:
         await asyncio.sleep(0.5)
         await self._click_text(driver, ".ant-modal-wrap button", "确认")
 
-    async def sync_card(self, driver) -> None:
+    async def sync_card(self, driver, answered: list[str]) -> None:
         await driver.evaluate(
             """
             (() => {
               const vm = document.querySelector('.examing_container').__vue__;
               if (!vm) return false;
-              vm.numberList.forEach((n) => { n.hasAnswer = true; });
+              const done = new Set(%s);
+              vm.numberList.forEach((n, i) => { n.hasAnswer = done.has(String(i + 1)); });
               vm.getCompleteNum();
               return true;
             })()
-            """
+            """ % json.dumps([str(v) for v in answered])
         )
 
     async def remaining_seconds(self, driver) -> int | None:
