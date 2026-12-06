@@ -65,7 +65,6 @@ jobs:
 
   publish-gitee:
     needs: publish-github
-    if: ${{ secrets.GITEE_TOKEN != '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -80,6 +79,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -e
+          if [ -z "${GITEE_TOKEN:-}" ]; then echo "Gitee token not configured, skipping"; exit 0; fi
           body="奥托作业台 ${TAG}"
           response=$(curl -s -X POST "https://gitee.com/api/v5/repos/${GITEE_OWNER}/${GITEE_REPO}/releases" \
             --data-urlencode "access_token=${GITEE_TOKEN}" \
