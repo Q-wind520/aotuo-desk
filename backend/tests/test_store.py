@@ -33,3 +33,29 @@ def test_account_name_required_and_unique(tmp_path):
     with pytest.raises(ValueError):
         store.create_account(conn, " 示例用户 ", "qingline")
     store.create_account(conn, "示例用户", "yuketang")
+
+
+def test_account_update_and_delete(tmp_path):
+    import pytest
+
+    conn = db.connect(str(tmp_path / "a.db"))
+    store.init_schema(conn)
+    aid = store.create_account(conn, "A", "qingline")
+    store.update_account(conn, aid, "B")
+    assert store.list_accounts(conn)[0]["name"] == "B"
+    with pytest.raises(ValueError):
+        store.update_account(conn, aid, "  ")
+    other = store.create_account(conn, "C", "qingline")
+    with pytest.raises(ValueError):
+        store.update_account(conn, other, "B")
+
+    tid = store.create_task(conn, aid, "u", "confirm", None)
+    store.add_question(conn, tid, aid, "qingline", "q1", 1, "stem", "[]", '["A"]', 0.9, "llm")
+    store.add_log(conn, tid, "step", "info", "x")
+    store.upsert_memory(conn, "qingline", "h", "stem", '["A"]', None, aid)
+    store.delete_account(conn, aid)
+    assert [a["name"] for a in store.list_accounts(conn)] == ["C"]
+    assert store.get_task(conn, tid) is None
+    assert conn.execute("SELECT COUNT(*) FROM memories").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM questions").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM logs").fetchone()[0] == 0

@@ -74,6 +74,17 @@
     <template v-else-if="name === 'minus'">
       <line x1="5" y1="12" x2="19" y2="12" />
     </template>
+    <template v-else-if="name === 'pencil'">
+      <path d="M4 20h4L20 8a2 2 0 0 0-3-3L5 17z" />
+      <line x1="14" y1="6" x2="18" y2="10" />
+    </template>
+    <template v-else-if="name === 'trash'">
+      <polyline points="4 7 20 7" />
+      <path d="M9 7V5h6v2" />
+      <path d="M6 7l1 13h10l1-13" />
+      <line x1="10" y1="11" x2="10" y2="17" />
+      <line x1="14" y1="11" x2="14" y2="17" />
+    </template>
     <template v-else-if="name === 'link'">
       <path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1" />
       <path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" />

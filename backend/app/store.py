@@ -85,6 +85,39 @@ def create_account(conn, name: str, platform: str) -> str:
     return account_id
 
 
+def update_account(conn, account_id: str, name: str) -> None:
+    name = (name or "").strip()
+    if not name:
+        raise ValueError("account name required")
+    row = conn.execute("SELECT platform FROM accounts WHERE id = ?", (account_id,)).fetchone()
+    if row is None:
+        raise ValueError("account not found")
+    duplicate = conn.execute(
+        "SELECT id FROM accounts WHERE platform = ? AND lower(name) = lower(?) AND id != ?",
+        (row["platform"], name, account_id),
+    ).fetchone()
+    if duplicate is not None:
+        raise ValueError("account already exists")
+    conn.execute("UPDATE accounts SET name = ? WHERE id = ?", (name, account_id))
+    conn.commit()
+
+
+def delete_account(conn, account_id: str) -> None:
+    conn.execute(
+        "DELETE FROM questions WHERE account_id = ? "
+        "OR task_id IN (SELECT id FROM tasks WHERE account_id = ?)",
+        (account_id, account_id),
+    )
+    conn.execute(
+        "DELETE FROM logs WHERE task_id IN (SELECT id FROM tasks WHERE account_id = ?)",
+        (account_id,),
+    )
+    conn.execute("DELETE FROM tasks WHERE account_id = ?", (account_id,))
+    conn.execute("DELETE FROM memories WHERE account_id = ?", (account_id,))
+    conn.execute("DELETE FROM accounts WHERE id = ?", (account_id,))
+    conn.commit()
+
+
 def list_accounts(conn) -> list[dict]:
     rows = conn.execute("SELECT id, name, platform FROM accounts ORDER BY created_at").fetchall()
     return [dict(row) for row in rows]

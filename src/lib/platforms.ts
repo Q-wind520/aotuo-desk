@@ -29,13 +29,15 @@ export function canStart(input: {
 
 export function accountNameError(
   name: string,
-  existing: { name: string; platform: string }[],
+  existing: { id?: string; name: string; platform: string }[],
   platformId: string,
+  excludeId?: string,
 ): string | null {
   const trimmed = name.trim();
   if (!trimmed) return "请输入账号名称";
   const duplicate = existing.some(
     (account) =>
+      (!excludeId || account.id !== excludeId) &&
       account.platform === platformId &&
       account.name.trim().toLowerCase() === trimmed.toLowerCase(),
   );

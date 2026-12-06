@@ -86,6 +86,27 @@ async function sidecarRequest(pathname: string, init: RequestInit = {}): Promise
 
 ipcMain.handle("accounts:list", () => sidecarRequest("/accounts"));
 
+ipcMain.handle("accounts:rename", (_event, input: { id: string; name: string }) =>
+  sidecarRequest(`/accounts/${input.id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ name: input.name }),
+  }),
+);
+
+ipcMain.handle("accounts:remove", async (_event, id: string) => {
+  await sidecarRequest(`/accounts/${id}`, { method: "DELETE" });
+  const view = views.get(id);
+  if (view) {
+    if (activeView === view) {
+      mainWindow?.contentView.removeChildView(view);
+      activeView = null;
+    }
+    view.webContents.close();
+    views.delete(id);
+  }
+  return { ok: true };
+});
+
 ipcMain.handle(
   "accounts:add",
   async (_event, input: { name: string; platform: string; url: string }) => {

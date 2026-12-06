@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld("examConsole", {
   listAccounts: () => ipcRenderer.invoke("accounts:list"),
   addAccount: (account: { name: string; platform: string; url: string }) =>
     ipcRenderer.invoke("accounts:add", account),
+  renameAccount: (input: { id: string; name: string }) => ipcRenderer.invoke("accounts:rename", input),
+  removeAccount: (id: string) => ipcRenderer.invoke("accounts:remove", id),
   getSidecarInfo: () => ipcRenderer.invoke("sidecar:info"),
   setBrowserBounds: (bounds: { x: number; y: number; width: number; height: number }) =>
     ipcRenderer.send("browser:bounds", bounds),

@@ -36,6 +36,14 @@
             <Icon name="user" :size="14" class="row-icon" />
             <span class="row-name">{{ account.name }}</span>
             <span class="row-sub">{{ platformName(account.platform) }}</span>
+            <span class="row-actions">
+              <button class="mini" title="重命名" @click.stop="openRename(account)">
+                <Icon name="pencil" :size="12" />
+              </button>
+              <button class="mini" title="删除" @click.stop="removeAccount(account)">
+                <Icon name="trash" :size="12" />
+              </button>
+            </span>
           </div>
           <div v-if="!visibleAccounts.length" class="empty">还没有账号</div>
           <div class="add" @click="openAddAccount">
@@ -201,6 +209,18 @@
       </template>
     </el-dialog>
 
+    <el-dialog v-model="showRename" title="重命名账号" width="420px">
+      <el-form label-width="60px">
+        <el-form-item label="名称" :error="renameError || ''">
+          <el-input v-model="renameName" @input="renameError = ''" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showRename = false">取消</el-button>
+        <el-button type="primary" @click="saveRename">保存</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="showAddPlatform" title="添加平台" width="460px">
       <el-form label-width="70px">
         <el-form-item label="名称">
@@ -240,7 +260,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
-import { ElMessage } from "element-plus";
+import { ElMessage, ElMessageBox } from "element-plus";
 import { backend } from "./lib/backend";
 import { accountNameError, canStart, PLATFORMS, type Platform } from "./lib/platforms";
 import Icon from "./components/Icon.vue";
@@ -269,6 +289,10 @@ const showAddPlatform = ref(false);
 const newAccountName = ref("");
 const accountError = ref("");
 const newPlatform = reactive({ name: "", entry: "" });
+const showRename = ref(false);
+const renameTarget = ref<Account | null>(null);
+const renameName = ref("");
+const renameError = ref("");
 const collapsed = ref(false);
 const browserHost = ref<HTMLElement | null>(null);
 const address = ref("");
@@ -399,6 +423,47 @@ async function addAccount(): Promise<void> {
   } catch (error) {
     accountError.value = String(error).includes("already") ? "该平台下已有同名账号" : "添加失败";
   }
+}
+
+function openRename(account: Account): void {
+  renameTarget.value = account;
+  renameName.value = account.name;
+  renameError.value = "";
+  showRename.value = true;
+}
+
+async function saveRename(): Promise<void> {
+  const target = renameTarget.value;
+  if (!target) return;
+  const error = accountNameError(renameName.value, accounts.value, target.platform, target.id);
+  renameError.value = error || "";
+  if (error) return;
+  try {
+    await (window as any).examConsole.renameAccount({ id: target.id, name: renameName.value.trim() });
+    showRename.value = false;
+    await loadAccounts();
+  } catch {
+    renameError.value = "重命名失败";
+  }
+}
+
+async function removeAccount(account: Account): Promise<void> {
+  try {
+    await ElMessageBox.confirm(
+      `删除「${account.name}」会同时删除它在本地保存的题目、记忆和任务记录，且无法恢复。`,
+      "删除账号",
+      { confirmButtonText: "删除", cancelButtonText: "取消", type: "warning" },
+    );
+  } catch {
+    return;
+  }
+  await (window as any).examConsole.removeAccount(account.id);
+  if (selectedAccount.value === account.id) {
+    const next = accounts.value.find((a) => a.id !== account.id && a.platform === account.platform);
+    selectedAccount.value = next ? next.id : "";
+  }
+  await loadAccounts();
+  await loadTasks();
 }
 
 async function addPlatform(): Promise<void> {
@@ -558,6 +623,10 @@ body {
 .row.active .row-icon { color: #0071e3; }
 .row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-sub { margin-left: auto; font-size: 11px; color: #8e8e93; }
+.row-actions { display: none; gap: 2px; }
+.row:hover .row-actions { display: flex; }
+.mini { background: transparent; border: none; padding: 2px; color: #8e8e93; display: grid; place-items: center; }
+.mini:hover { color: #0071e3; }
 .search { display: flex; align-items: center; gap: 6px; margin: 4px 6px 8px; padding: 5px 8px; background: #fff; border: 1px solid #dcdce0; border-radius: 8px; font-size: 12px; color: #8e8e93; }
 .search input { border: none; outline: none; background: transparent; font-size: 12.5px; width: 100%; }
 .empty { font-size: 12px; color: #a0a0a5; padding: 4px 10px; }

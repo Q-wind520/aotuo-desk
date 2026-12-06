@@ -26,6 +26,21 @@ def list_accounts(request: Request) -> list:
     return store.list_accounts(_conn(request))
 
 
+@router.patch("/accounts/{account_id}")
+def update_account(request: Request, account_id: str, payload: dict = Body(...)) -> dict:
+    try:
+        store.update_account(_conn(request), account_id, payload.get("name", ""))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True}
+
+
+@router.delete("/accounts/{account_id}")
+def delete_account(request: Request, account_id: str) -> dict:
+    store.delete_account(_conn(request), account_id)
+    return {"ok": True}
+
+
 @router.post("/tasks")
 def create_task(request: Request, payload: dict = Body(...)) -> dict:
     task_id = store.create_task(
