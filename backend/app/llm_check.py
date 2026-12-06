@@ -20,7 +20,7 @@ async def check_api(base_url: str, api_key: str, transport: httpx.AsyncBaseTrans
                 f"{base}/chat/completions",
                 headers=headers,
                 json={
-                    "model": "deepseek-chat",
+                    "model": "deepseek-flash",
                     "messages": [{"role": "user", "content": "ping"}],
                     "max_tokens": 1,
                 },

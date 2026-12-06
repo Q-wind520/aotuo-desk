@@ -210,7 +210,7 @@
         <label>API Key</label>
         <el-input v-model="apiForm.apiKey" type="password" show-password placeholder="sk-..." />
         <label>模型</label>
-        <el-input v-model="apiForm.model" placeholder="deepseek-chat" />
+        <el-input v-model="apiForm.model" placeholder="deepseek-flash" />
         <p class="api-hint">
           默认使用 DeepSeek，可在
           <a href="https://platform.deepseek.com/api_keys" target="_blank">platform.deepseek.com/api_keys</a>
@@ -334,12 +334,12 @@ let removeUrlListener: (() => void) | undefined;
 
 const settings = reactive({
   baseUrl: "https://api.deepseek.com",
-  model: "deepseek-chat",
-  visionModel: "",
+  model: "deepseek-flash",
+  visionModel: "deepseek-flash",
   concurrency: 3,
   dryRun: false,
 });
-const apiForm = reactive({ baseUrl: "https://api.deepseek.com", apiKey: "", model: "deepseek-chat" });
+const apiForm = reactive({ baseUrl: "https://api.deepseek.com", apiKey: "", model: "deepseek-flash" });
 
 const allPlatforms = computed<Platform[]>(() => [...PLATFORMS, ...customPlatforms.value]);
 const visibleAccounts = computed(() => {

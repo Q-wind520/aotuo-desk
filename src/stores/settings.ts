@@ -4,7 +4,7 @@ import { createApi, type Api, type Settings } from "../api";
 const DEFAULTS: Settings = {
   baseUrl: "https://api.openai.com/v1",
   apiKey: "",
-  model: "gpt-4o-mini",
+  model: "deepseek-flash",
   visionModel: "",
   submitMode: "confirm",
   concurrency: 3,

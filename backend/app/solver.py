@@ -52,7 +52,7 @@ def parse_answer(content: str) -> dict:
 async def solve(settings: dict, question: dict, transport: httpx.AsyncBaseTransport | None = None) -> dict:
     url = settings["baseUrl"].rstrip("/") + "/chat/completions"
     payload = {
-        "model": settings.get("model", "gpt-4o-mini"),
+        "model": settings.get("model", "deepseek-flash"),
         "messages": build_messages(question),
         "temperature": 0,
     }
