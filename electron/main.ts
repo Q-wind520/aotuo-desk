@@ -29,16 +29,20 @@ async function readCdpPort(): Promise<number> {
   return 0;
 }
 
-function pythonPath(): string {
+function sidecarCommand(): { python: string; frozen: boolean } {
+  const packaged = path.join(process.resourcesPath, "sidecar", "exam-sidecar");
+  if (app.isPackaged && fs.existsSync(packaged)) return { python: packaged, frozen: true };
   const venv = path.join(app.getAppPath(), ".venv", "bin", "python");
-  return fs.existsSync(venv) ? venv : "python3";
+  return { python: fs.existsSync(venv) ? venv : "python3", frozen: false };
 }
 
 async function bootSidecar(): Promise<void> {
+  const command = sidecarCommand();
   sidecar = await startSidecar({
     dbPath: path.join(app.getPath("userData"), "exam.db"),
     backendDir: path.join(app.getAppPath(), "backend"),
-    python: pythonPath(),
+    python: command.python,
+    frozen: command.frozen,
   });
 }
 

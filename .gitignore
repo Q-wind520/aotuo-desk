@@ -7,3 +7,6 @@ __pycache__/
 .superpowers/
 *.db
 .venv/
+dist-app/
+backend/dist/
+backend/build/

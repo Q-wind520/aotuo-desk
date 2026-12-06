@@ -52,11 +52,15 @@ export function startSidecar(opts: {
   dbPath: string;
   backendDir: string;
   python?: string;
+  frozen?: boolean;
 }): Promise<SidecarHandle> {
   return new Promise((resolve, reject) => {
+    const args = opts.frozen
+      ? ["--db", opts.dbPath]
+      : ["-m", "app.main", "--db", opts.dbPath];
     const child = spawn(
       opts.python ?? "python3",
-      ["-m", "app.main", "--db", opts.dbPath],
+      args,
       { cwd: opts.backendDir, stdio: ["ignore", "pipe", "pipe"] },
     );
 
