@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld("examConsole", {
   navigateBrowser: (url: string) => ipcRenderer.send("browser:navigate", url),
   browserStep: (action: "back" | "forward" | "reload") => ipcRenderer.send("browser:step", action),
   setBrowserZoom: (factor: number) => ipcRenderer.send("browser:zoom", factor),
+  setBrowserVisible: (visible: boolean) => ipcRenderer.send("browser:visible", visible),
   getBrowserState: () => ipcRenderer.invoke("browser:state"),
   onBrowserUrl: (callback: (url: string) => void) => {
     const listener = (_event: unknown, url: string) => callback(url);

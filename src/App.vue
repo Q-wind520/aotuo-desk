@@ -203,16 +203,30 @@
               placeholder="输入网址"
               @keyup.enter="go"
             />
-            <div class="zoom">
-              <button class="navbtn" @click="zoom(-10)"><Icon name="minus" :size="12" /></button>
-              <span class="zoom-label">{{ zoomPercent }}%</span>
-              <button class="navbtn" @click="zoom(10)"><Icon name="plus" :size="12" /></button>
-            </div>
           </template>
           <button class="collapse" @click="toggleBrowser">
             <template v-if="collapsed"><Icon name="chevron-left" :size="14" /></template>
             <template v-else>收起 <Icon name="chevron-right" :size="13" /></template>
           </button>
+        </div>
+        <div v-if="!collapsed" class="browser-sub">
+          <el-select
+            :model-value="viewportMode"
+            size="small"
+            class="size-select"
+            @change="onViewportChange"
+          >
+            <el-option label="自适应" value="fit" />
+            <el-option label="横屏 1280×720" value="landscape" />
+            <el-option label="竖屏 555×814" value="portrait" />
+            <el-option :label="`自定义 ${viewportWidth}×${viewportHeight}`" value="custom" />
+          </el-select>
+          <div class="zoom" v-if="viewportMode === 'fit'">
+            <button class="navbtn" @click="zoom(-10)"><Icon name="minus" :size="12" /></button>
+            <span class="zoom-label">{{ zoomPercent }}%</span>
+            <button class="navbtn" @click="zoom(10)"><Icon name="plus" :size="12" /></button>
+          </div>
+          <span class="zoom-label" v-else>{{ zoomPercent }}% 缩放</span>
         </div>
         <div v-show="!collapsed" ref="browserHost" class="browser-host">
           <span>账号页面在这里打开</span>
@@ -321,6 +335,19 @@
       </div>
     </el-dialog>
 
+    <el-dialog v-model="showViewport" title="自定义浏览器尺寸" width="420px">
+      <div class="viewport-form">
+        <el-input-number v-model="draftWidth" :min="320" :max="2560" />
+        <span>×</span>
+        <el-input-number v-model="draftHeight" :min="240" :max="1600" />
+      </div>
+      <p class="api-hint">页面会按这个视口缩放显示，适合预览手机版或固定分辨率。</p>
+      <template #footer>
+        <el-button @click="showViewport = false">取消</el-button>
+        <el-button type="primary" @click="applyCustomViewport">应用</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="showSettings" title="设置" width="480px">
       <el-form label-width="100px">
         <el-form-item label="文本模型">
@@ -393,6 +420,12 @@ const payMethod = ref<"wechat" | "alipay">("wechat");
 const qrAvailable = reactive({ wechat: false, alipay: false });
 const payMethods = computed(() => (["wechat", "alipay"] as const).filter((m) => qrAvailable[m]));
 const qrSrc = computed(() => `./donate/${payMethod.value}.png`);
+const viewportMode = ref(localStorage.getItem("exam-console-viewport") || "fit");
+const viewportWidth = ref(Number(localStorage.getItem("exam-console-viewport-w")) || 1280);
+const viewportHeight = ref(Number(localStorage.getItem("exam-console-viewport-h")) || 720);
+const showViewport = ref(false);
+const draftWidth = ref(viewportWidth.value);
+const draftHeight = ref(viewportHeight.value);
 const showRename = ref(false);
 const renameTarget = ref<Account | null>(null);
 const renameName = ref("");
@@ -569,6 +602,15 @@ function toggleInspector(): void {
 }
 
 watch(theme, () => applyTheme());
+
+const anyDialog = computed(() =>
+  showApi.value || showSettings.value || showAbout.value || showDonate.value ||
+  showAddAccount.value || showAddPlatform.value || showRename.value || showViewport.value,
+);
+watch(anyDialog, (open) => {
+  (window as any).examConsole?.setBrowserVisible?.(!open);
+  if (!open) setTimeout(() => { reportBounds(); applyViewport(); }, 0);
+});
 watch(showDonate, (open) => { if (open) probeQr(); });
 watch(payMethods, (list) => {
   if (list.length && !list.includes(payMethod.value)) payMethod.value = list[0];
@@ -789,6 +831,7 @@ function step(action: "back" | "forward" | "reload"): void {
 }
 
 function zoom(delta: number): void {
+  if (viewportMode.value !== "fit") return;
   zoomPercent.value = Math.min(200, Math.max(50, zoomPercent.value + delta));
   (window as any).examConsole?.setBrowserZoom?.(zoomPercent.value / 100);
 }
@@ -810,12 +853,66 @@ function startResize(event: MouseEvent): void {
   window.addEventListener("mouseup", up);
 }
 
+function viewportSize(): [number, number] | null {
+  if (viewportMode.value === "landscape") return [1280, 720];
+  if (viewportMode.value === "portrait") return [555, 814];
+  if (viewportMode.value === "custom") return [viewportWidth.value, viewportHeight.value];
+  return null;
+}
+
+function applyViewport(): void {
+  const size = viewportSize();
+  if (!size) {
+    zoomPercent.value = 100;
+    (window as any).examConsole?.setBrowserZoom?.(1);
+    return;
+  }
+  const rect = browserHost.value?.getBoundingClientRect();
+  if (!rect || rect.width < 10 || rect.height < 10) return;
+  const scale = Math.min(rect.width / size[0], rect.height / size[1], 1);
+  zoomPercent.value = Math.round(scale * 100);
+  (window as any).examConsole?.setBrowserZoom?.(scale);
+}
+
+function fitPanelToViewport(): void {
+  const size = viewportSize();
+  if (!size) return;
+  const maxWidth = Math.min(1200, window.innerWidth * 0.62);
+  browserWidth.value = Math.round(Math.min(maxWidth, Math.max(360, size[0])));
+  collapsed.value = false;
+  setTimeout(() => { reportBounds(); applyViewport(); }, 0);
+}
+
+function onViewportChange(value: string): void {
+  if (value === "custom") {
+    draftWidth.value = viewportWidth.value;
+    draftHeight.value = viewportHeight.value;
+    showViewport.value = true;
+    return;
+  }
+  viewportMode.value = value;
+  localStorage.setItem("exam-console-viewport", value);
+  fitPanelToViewport();
+}
+
+function applyCustomViewport(): void {
+  viewportWidth.value = Math.round(draftWidth.value);
+  viewportHeight.value = Math.round(draftHeight.value);
+  viewportMode.value = "custom";
+  localStorage.setItem("exam-console-viewport", "custom");
+  localStorage.setItem("exam-console-viewport-w", String(viewportWidth.value));
+  localStorage.setItem("exam-console-viewport-h", String(viewportHeight.value));
+  showViewport.value = false;
+  fitPanelToViewport();
+}
+
 function toggleBrowser(): void {
   collapsed.value = !collapsed.value;
-  setTimeout(reportBounds, 0);
+  setTimeout(() => { reportBounds(); applyViewport(); }, 0);
 }
 
 function reportBounds(): void {
+  window.setTimeout(() => applyViewport(), 0);
   const el = browserHost.value;
   const rect = el ? el.getBoundingClientRect() : null;
   (window as any).examConsole?.setBrowserBounds?.({
@@ -854,6 +951,7 @@ onMounted(async () => {
     address.value = url;
   });
   applyTheme();
+  fitPanelToViewport();
   const state = await (window as any).examConsole?.getBrowserState?.();
   if (state?.url) address.value = state.url;
   if (state?.zoom) zoomPercent.value = Math.round(state.zoom * 100);
@@ -1012,6 +1110,9 @@ body {
 .zoom { display: flex; align-items: center; gap: 2px; }
 .zoom-label { font-size: 10.5px; color: var(--muted); width: 32px; text-align: center; }
 .collapse { margin-left: auto; background: transparent; border: none; color: #0a84ff; font-size: 12px; display: flex; align-items: center; gap: 2px; }
+.browser-sub { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-bottom: 1px solid var(--browser-border); }
+.size-select { width: 138px; }
+.viewport-form { display: flex; align-items: center; gap: 8px; }
 .browser-host { flex: 1; display: grid; place-items: center; font-size: 12px; color: var(--muted); }
 .resizer { width: 5px; flex: none; cursor: col-resize; background: transparent; }
 .resizer:hover { background: var(--hover); }

@@ -67,6 +67,7 @@ function createWindow(): void {
   } else {
     mainWindow.loadFile(path.join(__dirname, "../renderer/index.html"));
   }
+  mainWindow.maximize();
 }
 
 ipcMain.on("window:control", (_event, action: "minimize" | "maximize" | "close") => {
@@ -180,7 +181,10 @@ async function ensureAccountView(accountId: string, url: string): Promise<Electr
     mainWindow.contentView.addChildView(view);
   }
   activeView = view;
-  view.setBounds(browserBounds);
+  if (browserVisible) {
+    mainWindow.contentView.addChildView(view);
+    view.setBounds(browserBounds);
+  }
   await view.webContents.loadURL(url);
   return view;
 }
@@ -217,6 +221,19 @@ ipcMain.on("browser:step", (_event, action: "back" | "forward" | "reload") => {
   const history = contents.navigationHistory;
   if (action === "back" && history.canGoBack()) history.goBack();
   if (action === "forward" && history.canGoForward()) history.goForward();
+});
+
+let browserVisible = true;
+
+ipcMain.on("browser:visible", (_event, visible: boolean) => {
+  browserVisible = visible;
+  if (!activeView || !mainWindow) return;
+  if (visible) {
+    mainWindow.contentView.addChildView(activeView);
+    activeView.setBounds(browserBounds);
+  } else {
+    mainWindow.contentView.removeChildView(activeView);
+  }
 });
 
 ipcMain.on("browser:zoom", (_event, factor: number) => {
