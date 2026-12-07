@@ -1,6 +1,7 @@
 {
   "name": "auto-homework-desk",
   "version": "0.2.0",
+  "license": "WTFPL",
   "private": true,
   "main": "out/main/main.js",
   "scripts": {

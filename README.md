@@ -1,8 +1,8 @@
 # 奥托作业台
 
-本地作业工作台。Electron 外壳 + Element Plus 控制台，Python sidecar 负责浏览器自动化、模型与记忆。
+本地作业工作台。Electron 外壳 + Element Plus 控制台，Python sidecar 负责浏览器自动化、模型调用与任务执行。
 
-当前进度：计划 1/3（地基）。账号、分区、CDP 真实输入、设置页与冒烟已可用；任务引擎与平台适配在计划 2/3。
+多账号独立浏览器分区、LLM 自由操作页面、CDP 真实输入、任务日志与提交闸门。
 
 ![使用截图](docs/assets/screenshot.png)
 
@@ -11,9 +11,11 @@
 - GitHub Releases：https://github.com/Q-wind520/aotuo-desk-releases/releases
 - Gitee Releases：https://gitee.com/q_wind520/aotuo-desk-releases/releases
 
-源码仓库为私有；公开仓库只放安装包、更新日志与说明。
+源码仓库：https://github.com/Q-wind520/aotuo-desk
 
-> 开源计划：当 release / issue 累计超过 100 个时，本项目将以 **GPLv3** 开源。
+## 许可证
+
+[WTFPL](LICENSE)。你爱怎么用就怎么用。
 
 ## 环境
 
