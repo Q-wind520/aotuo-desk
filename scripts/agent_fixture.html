@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>Agent Smoke Test</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center;
+         font-family: system-ui, sans-serif; background: #f2f2f7; color: #1d1d1f; }
+  .card { background: #fff; padding: 40px 48px; border-radius: 18px;
+          box-shadow: 0 12px 40px rgba(0,0,0,.08); text-align: center; }
+  h1 { margin: 0 0 8px; font-size: 28px; }
+  p { margin: 0 0 28px; color: #6e6e73; font-size: 17px; }
+  .row { display: flex; gap: 14px; justify-content: center; }
+  button { font-size: 18px; padding: 14px 30px; border-radius: 10px;
+           border: 1px solid #d1d1d6; background: #fff; color: #1d1d1f; cursor: pointer; }
+  #target { background: #0a84ff; border-color: #0a84ff; color: #fff; font-weight: 600; }
+  #done { display: none; text-align: center; }
+  #done h1 { color: #1a8f3c; }
+</style>
+</head>
+<body>
+  <div class="card" id="panel">
+    <h1>领取测试</h1>
+    <p>请点击「确认领取」按钮。</p>
+    <div class="row">
+      <button id="cancel">取消</button>
+      <button id="delete">删除</button>
+      <button id="target">确认领取</button>
+    </div>
+  </div>
+  <div id="done">
+    <h1>点击成功</h1>
+    <p>已点击：确认领取</p>
+  </div>
+  <script>
+    document.getElementById('target').addEventListener('click', () => {
+      window.__clicked = true;
+      document.getElementById('panel').style.display = 'none';
+      document.getElementById('done').style.display = 'block';
+    });
+  </script>
+</body>
+</html>
