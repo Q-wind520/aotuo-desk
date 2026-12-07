@@ -11,7 +11,10 @@
 - GitHub Releases：https://github.com/Q-wind520/aotuo-desk-releases/releases
 - Gitee Releases：https://gitee.com/q_wind520/aotuo-desk-releases/releases
 
-源码仓库：https://github.com/Q-wind520/aotuo-desk
+源码仓库：
+
+- GitHub：https://github.com/Q-wind520/aotuo-desk
+- Gitee：https://gitee.com/q_wind520/aotuo-desk
 
 ## 许可证
 
