@@ -6,10 +6,9 @@
 
 ![使用截图](docs/assets/screenshot.png)
 
-## 下载
+## 安装包
 
-- GitHub Releases：https://github.com/Q-wind520/aotuo-desk-releases/releases
-- Gitee Releases：https://gitee.com/q_wind520/aotuo-desk-releases/releases
+暂不提供预编译安装包；按下方「运行 / 打包」从源码构建。
 
 源码仓库：
 
