@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import base64
 import json
 
 import httpx
@@ -42,6 +44,10 @@ class CdpSession:
     def __init__(self, ws):
         self._ws = ws
         self._next_id = 0
+        self._pending: dict[int, asyncio.Future] = {}
+        self._events: asyncio.Queue[dict] = asyncio.Queue()
+        self._reader = asyncio.create_task(self._read_loop())
+        self._dialogs: asyncio.Task | None = None
 
     @classmethod
     def from_socket(cls, ws) -> "CdpSession":
@@ -54,18 +60,54 @@ class CdpSession:
         ws = await websockets.connect(ws_url, max_size=None)
         return cls(ws)
 
+    async def _read_loop(self) -> None:
+        try:
+            async for raw in self._ws:
+                if raw is None:
+                    break
+                payload = json.loads(raw)
+                if "id" in payload:
+                    future = self._pending.pop(payload["id"], None)
+                    if future is not None and not future.done():
+                        future.set_result(payload)
+                elif "method" in payload:
+                    await self._events.put(payload)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - a closed socket ends the loop
+            pass
+
     async def _send(self, method: str, params: dict | None = None) -> dict:
         self._next_id += 1
         message_id = self._next_id
-        await self._ws.send(json.dumps({"id": message_id, "method": method, "params": params or {}}))
-        while True:
-            raw = await self._ws.recv()
-            payload = json.loads(raw)
-            if payload.get("id") != message_id:
-                continue
-            if "error" in payload:
-                raise RuntimeError(f"{method}: {payload['error']}")
-            return payload.get("result", {})
+        future = asyncio.get_running_loop().create_future()
+        self._pending[message_id] = future
+        await self._ws.send(
+            json.dumps({"id": message_id, "method": method, "params": params or {}})
+        )
+        payload = await future
+        if "error" in payload:
+            raise RuntimeError(f"{method}: {payload['error']}")
+        return payload.get("result", {})
+
+    async def next_event(self, timeout: float | None = None) -> dict:
+        if timeout is None:
+            return await self._events.get()
+        return await asyncio.wait_for(self._events.get(), timeout)
+
+    def handle_dialogs(self) -> asyncio.Task:
+        async def run() -> None:
+            await self._send("Page.enable")
+            while True:
+                event = await self._events.get()
+                if event.get("method") == "Page.javascriptDialogOpening":
+                    try:
+                        await self._send("Page.handleJavaScriptDialog", {"accept": True})
+                    except Exception:  # noqa: BLE001 - dialog may already be gone
+                        pass
+
+        self._dialogs = asyncio.create_task(run())
+        return self._dialogs
 
     async def navigate(self, url: str) -> None:
         await self._send("Page.navigate", {"url": url})
@@ -82,17 +124,48 @@ class CdpSession:
         await self._send("Input.dispatchKeyEvent", {"type": "keyDown", "key": key})
         await self._send("Input.dispatchKeyEvent", {"type": "keyUp", "key": key})
 
-    async def evaluate(self, expression: str):
-        result = await self._send(
-            "Runtime.evaluate", {"expression": expression, "returnByValue": True}
-        )
+    async def evaluate(self, expression: str, await_promise: bool = False):
+        params = {"expression": expression, "returnByValue": True}
+        if await_promise:
+            params["awaitPromise"] = True
+        result = await self._send("Runtime.evaluate", params)
         return result.get("result", {}).get("value")
 
-    async def screenshot(self) -> bytes:
-        import base64
+    async def scroll(self, dy: int) -> None:
+        await self.evaluate(f"window.scrollBy(0, {int(dy)})")
 
-        result = await self._send("Page.captureScreenshot", {"format": "png"})
+    async def history(self, direction: str) -> None:
+        data = await self._send("Page.getNavigationHistory")
+        entries = data.get("entries", [])
+        current = int(data.get("currentIndex", 0))
+        target = current - 1 if direction == "back" else current + 1
+        if 0 <= target < len(entries):
+            await self._send("Page.navigateToHistoryEntry", {"entryId": entries[target]["id"]})
+
+    async def screenshot(
+        self,
+        scale: float = 1.0,
+        viewport: tuple[int, int] | None = None,
+    ) -> bytes:
+        params: dict = {"format": "png"}
+        if scale < 1 and viewport is not None:
+            width, height = viewport
+            params["clip"] = {
+                "x": 0,
+                "y": 0,
+                "width": width,
+                "height": height,
+                "scale": scale,
+            }
+        result = await self._send("Page.captureScreenshot", params)
         return base64.b64decode(result["data"])
 
     async def close(self) -> None:
+        if self._dialogs is not None:
+            self._dialogs.cancel()
+        self._reader.cancel()
+        try:
+            await self._reader
+        except (asyncio.CancelledError, Exception):  # noqa: BLE001
+            pass
         await self._ws.close()
