@@ -8,7 +8,8 @@ describe("linkError", () => {
     expect(linkError("https://app.qingline.net/student/wait?exam_id=1", qingline)).toBeNull();
     expect(linkError("app.qingline.net/x", qingline)).toBeNull();
     expect(linkError("bing.com", qingline)).toContain("不是");
-    expect(linkError("not a url", qingline)).toContain("格式");
+    expect(linkError("not a url", qingline)).toBeNull();
+    expect(linkError("最新的作业", qingline)).toBeNull();
     expect(linkError("ftp://x", qingline)).toContain("http");
     expect(linkError("https://app.qingline.net/login?redirect=%2Fstudent", qingline)).toContain("登录页");
   });

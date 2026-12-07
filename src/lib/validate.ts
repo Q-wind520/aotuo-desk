@@ -1,5 +1,11 @@
 import type { Platform } from "./platforms";
 
+const URL_LIKE = /^(?:https?:\/\/|[a-z][a-z0-9+.-]*:\/\/|(?:[\w-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]|$))/i;
+
+export function isUrlLike(value: string): boolean {
+  return URL_LIKE.test(value.trim());
+}
+
 export function normalizeUrl(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) return "";
@@ -9,6 +15,7 @@ export function normalizeUrl(value: string): string {
 export function linkError(value: string, platform?: Platform): string | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
+  if (!isUrlLike(trimmed)) return null;
   let url: URL;
   try {
     url = new URL(normalizeUrl(trimmed));
