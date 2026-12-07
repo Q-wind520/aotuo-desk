@@ -78,11 +78,13 @@ async def start_task(request: Request, task_id: int, payload: dict = Body(...)) 
     ws_url = payload.get("target_ws_url")
     if not ws_url:
         raise HTTPException(status_code=400, detail="target_ws_url required")
+    start_url = payload.get("start_url") or task["url"]
+    goal = payload.get("goal") or task["url"]
     runners = request.app.state.runners
     running = runners.get(task_id)
     if running is not None and not running.done():
         return {"ok": True, "running": True}
-    runner = Runner(_conn(request), task_id, ws_url)
+    runner = Runner(_conn(request), task_id, ws_url, start_url, goal)
     runners[task_id] = asyncio.create_task(runner.run())
     return {"ok": True, "running": True}
 
@@ -111,6 +113,11 @@ def resume_task(request: Request, task_id: int) -> dict:
 @router.post("/tasks/{task_id}/confirm")
 def confirm_task(request: Request, task_id: int) -> dict:
     return _status(request, task_id, "confirmed")
+
+
+@router.post("/tasks/{task_id}/cancel")
+def cancel_task(request: Request, task_id: int) -> dict:
+    return _status(request, task_id, "cancelled")
 
 
 @router.get("/tasks/{task_id}/events")

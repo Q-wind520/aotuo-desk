@@ -1,14 +1,11 @@
 import asyncio
-import os
+import json
 
 from . import db as database
 from . import secrets, store
-from .adapters.registry import load_adapters, pick_adapter
+from .agent import run_agent
 from .cdp import CdpSession
 from .driver import CdpPageDriver
-from .engine import run_task
-from .results import apply_correctness, read_result
-from .solver import solve
 
 CONFIRM_TIMEOUT = 3600
 
@@ -20,30 +17,32 @@ def build_settings(conn, task: dict) -> dict:
         "apiKey": secrets.get_api_key() or saved.get("apiKey", ""),
         "submitMode": task.get("mode", "confirm"),
         "dryRun": bool(saved.get("dryRun", False)),
+        "maxAgentSteps": int(saved.get("maxAgentSteps", 120)),
         "confidenceThreshold": float(saved.get("confidenceThreshold", 0.6)),
     }
 
 
-def answered_ids(conn, task_id: int) -> list[str]:
-    rows = conn.execute(
-        "SELECT external_id FROM questions WHERE task_id = ? AND source != 'failed'",
-        (task_id,),
-    ).fetchall()
-    return [str(row[0]) for row in rows if row[0]]
-
-
 class Runner:
-    def __init__(self, conn, task_id: int, target_ws_url: str) -> None:
+    def __init__(
+        self,
+        conn,
+        task_id: int,
+        target_ws_url: str,
+        start_url: str,
+        goal: str,
+    ) -> None:
         self.conn = conn
         self.task_id = task_id
         self.target_ws_url = target_ws_url
+        self.start_url = start_url
+        self.goal = goal
 
     def _status(self) -> str:
         task = store.get_task(self.conn, self.task_id)
         return (task or {}).get("status", "")
 
     async def _wait_for_confirm(self) -> bool:
-        loop = asyncio.get_event_loop()
+        loop = asyncio.get_running_loop()
         deadline = loop.time() + CONFIRM_TIMEOUT
         store.add_log(self.conn, self.task_id, "confirm", "info", "waiting for user confirmation")
         while loop.time() < deadline:
@@ -59,56 +58,40 @@ class Runner:
         task = store.get_task(self.conn, self.task_id)
         if task is None:
             return
-        override = os.environ.get("EXAM_CONSOLE_ADAPTER")
-        if override:
-            adapter = next((a for a in load_adapters() if a.platform == override), None)
-        else:
-            adapter = pick_adapter(task["url"], load_adapters())
-        if adapter is None:
-            store.set_task_status(self.conn, self.task_id, "failed", "no adapter for url")
-            store.add_log(self.conn, self.task_id, "error", "error", "no adapter for url")
-            return
-
+        resumed = any(
+            str(log.get("step", "")).startswith("step ")
+            for log in store.list_logs(self.conn, self.task_id)
+        )
+        store.add_log(
+            self.conn,
+            self.task_id,
+            "agent",
+            "info",
+            f"start_url: {self.start_url} | goal: {self.goal}",
+        )
         session = await CdpSession.connect(self.target_ws_url)
         driver = CdpPageDriver(session)
         try:
-            out = await run_task(
+            if not resumed and self.start_url:
+                await driver.navigate(self.start_url)
+                for _ in range(50):
+                    state = await driver.evaluate("document.readyState")
+                    if state == "complete":
+                        break
+                    await asyncio.sleep(0.2)
+            out = await run_agent(
                 self.conn,
                 self.task_id,
-                adapter=adapter,
-                driver=driver,
-                solve_fn=lambda question, settings: solve(settings, question),
-                settings=build_settings(self.conn, task),
+                driver,
+                build_settings(self.conn, task),
+                self.goal,
+                on_submit=self._wait_for_confirm,
                 should_stop=lambda: self._status() == "paused",
-                confirm=lambda: False,
             )
-            if out.get("status") == "awaiting_confirm":
-                verified = answered_ids(self.conn, self.task_id)
-                if not verified:
-                    store.set_task_status(
-                        self.conn, self.task_id, "failed",
-                        "没有识别到可作答的题目：可能未登录，或链接不是作业页",
-                    )
-                    store.add_log(
-                        self.conn, self.task_id, "error", "error",
-                        "没有识别到可作答的题目：可能未登录，或链接不是作业页",
-                    )
-                    return
-                if await self._wait_for_confirm():
-                    if hasattr(adapter, "sync_card"):
-                        await adapter.sync_card(driver, verified)
-                    await adapter.submit(driver)
-                    store.set_task_status(self.conn, self.task_id, "completed")
-                    store.add_log(self.conn, self.task_id, "submit", "info", "confirmed submit")
-                    try:
-                        result = await read_result(driver, adapter.platform)
-                        store.add_log(self.conn, self.task_id, "result", "info", str(result))
-                        if result.get("per_question"):
-                            apply_correctness(self.conn, self.task_id, adapter.platform, result["per_question"])
-                    except Exception as exc:  # noqa: BLE001
-                        store.add_log(self.conn, self.task_id, "result", "warning", str(exc))
-            store.add_log(self.conn, self.task_id, "done", "info", str(out))
-        except Exception as exc:  # noqa: BLE001
+            store.add_log(
+                self.conn, self.task_id, "agent", "info", json.dumps(out, ensure_ascii=False)
+            )
+        except Exception as exc:  # noqa: BLE001 - one failed task must not kill the sidecar
             store.set_task_status(self.conn, self.task_id, "failed", str(exc))
             store.add_log(self.conn, self.task_id, "error", "error", str(exc))
         finally:
