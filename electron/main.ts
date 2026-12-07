@@ -168,13 +168,34 @@ async function targetForView(view: Electron.WebContentsView, url: string) {
 
 ipcMain.handle(
   "tasks:start",
-  async (_event, input: { id: number; account_id: string; url: string }) => {
-    const view = await ensureAccountView(input.account_id, input.url);
-    const target = await targetForView(view, input.url);
+  async (
+    _event,
+    input: {
+      id: number;
+      account_id: string;
+      url: string;
+      start_url?: string;
+      goal?: string;
+      resume?: boolean;
+    },
+  ) => {
+    const startUrl = input.start_url || input.url;
+    let view = views.get(input.account_id);
+    if (!input.resume || !view) {
+      view = await ensureAccountView(input.account_id, startUrl);
+    }
+    const target = await targetForView(
+      view,
+      input.resume ? view.webContents.getURL() : startUrl,
+    );
     if (!target) throw new Error("no CDP target for account view");
     return sidecarRequest(`/tasks/${input.id}/start`, {
       method: "POST",
-      body: JSON.stringify({ target_ws_url: target.webSocketDebuggerUrl }),
+      body: JSON.stringify({
+        target_ws_url: target.webSocketDebuggerUrl,
+        start_url: startUrl,
+        goal: input.goal || input.url,
+      }),
     });
   },
 );

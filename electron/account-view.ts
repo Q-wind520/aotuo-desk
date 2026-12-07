@@ -13,6 +13,10 @@ export function createAccountView(
   });
   win.contentView.addChildView(view);
   view.setBounds(bounds);
+  view.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/i.test(url)) void view.webContents.loadURL(url);
+    return { action: "deny" };
+  });
   void view.webContents.loadURL(account.url);
   return view;
 }

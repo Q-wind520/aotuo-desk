@@ -13,8 +13,14 @@ contextBridge.exposeInMainWorld("examConsole", {
   getSidecarInfo: () => ipcRenderer.invoke("sidecar:info"),
   setBrowserBounds: (bounds: { x: number; y: number; width: number; height: number }) =>
     ipcRenderer.send("browser:bounds", bounds),
-  startTask: (input: { id: number; account_id: string; url: string }) =>
-    ipcRenderer.invoke("tasks:start", input),
+  startTask: (input: {
+    id: number;
+    account_id: string;
+    url: string;
+    start_url?: string;
+    goal?: string;
+    resume?: boolean;
+  }) => ipcRenderer.invoke("tasks:start", input),
   navigateBrowser: (url: string) => ipcRenderer.send("browser:navigate", url),
   browserStep: (action: "back" | "forward" | "reload") => ipcRenderer.send("browser:step", action),
   setBrowserZoom: (factor: number) => ipcRenderer.send("browser:zoom", factor),
