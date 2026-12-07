@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import json
 import struct
 from typing import Awaitable, Callable
@@ -128,6 +129,17 @@ async def call_model(settings: dict, messages: list[dict]) -> str:
         return response.json()["choices"][0]["message"]["content"]
 
 
+async def _settle(driver) -> None:
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + 8.0
+    while loop.time() < deadline:
+        state = await driver.evaluate("document.readyState")
+        if state == "complete":
+            break
+        await asyncio.sleep(0.2)
+    await asyncio.sleep(0.25)
+
+
 async def _execute(driver, action: dict, observation: dict) -> str:
     name = action["action"]
     if name == "js":
@@ -194,10 +206,16 @@ async def run_agent(
     store.set_task_status(conn, task_id, "running")
     store.add_log(conn, task_id, "agent", "info", f"goal: {goal}")
 
+    session = getattr(driver, "session", None)
+    if session is not None and hasattr(session, "handle_dialogs"):
+        session.handle_dialogs()
+
     history: list[dict] = []
     submitted = False
     invalid = 0
     steps = 0
+    last_signature: str | None = None
+    stalled = 0
 
     try:
         for step in range(1, max_steps + 1):
@@ -242,6 +260,11 @@ async def run_agent(
             else:
                 result = await _execute(driver, action, observation)
 
+            if name in {"click", "navigate", "back", "forward"}:
+                await _settle(driver)
+            else:
+                await asyncio.sleep(0.15)
+
             steps = step
             store.set_task_progress(conn, task_id, step)
             detail = f"{thought} | {json.dumps(action, ensure_ascii=False)} | {result}"
@@ -255,7 +278,17 @@ async def run_agent(
                 }
             )
             history = history[-8:]
-            await asyncio.sleep(0.15)
+
+            signature = hashlib.sha256(
+                observation["png"] + json.dumps(result, ensure_ascii=False).encode()
+            ).hexdigest()
+            if signature == last_signature:
+                stalled += 1
+            else:
+                stalled = 1
+                last_signature = signature
+            if stalled >= 5:
+                return _finish(conn, task_id, "failed", "no progress: page unchanged for 5 steps", steps)
 
         return _finish(conn, task_id, "failed", f"max steps ({max_steps}) reached", steps)
     except Exception as exc:  # noqa: BLE001 - one failed task must not kill the sidecar

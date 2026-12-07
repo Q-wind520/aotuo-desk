@@ -105,3 +105,107 @@ async def test_max_steps_fails(tmp_path):
     )
     assert out["status"] == "failed"
     assert out["steps"] == 2
+
+
+async def test_confirm_accept_executes_next(tmp_path):
+    conn, task_id = setup(tmp_path)
+    scripts = iter(
+        [
+            '{"action":"submit","next":{"action":"click","x":5,"y":6}}',
+            '{"action":"done","submitted":true,"summary":"ok"}',
+        ]
+    )
+
+    async def llm(messages):
+        return next(scripts)
+
+    approved = False
+
+    async def approve():
+        nonlocal approved
+        approved = True
+        assert store.get_task(conn, task_id)["status"] == "awaiting_confirm"
+        return True
+
+    driver = FakeDriver()
+    out = await run_agent(
+        conn, task_id, driver, {"submitMode": "confirm"}, "g", llm=llm, on_submit=approve
+    )
+    assert approved
+    assert out["status"] == "completed"
+    assert driver.clicks == [(5, 6)]
+
+
+async def test_confirm_cancel_marks_cancelled(tmp_path):
+    conn, task_id = setup(tmp_path)
+    scripts = iter(['{"action":"submit","next":{"action":"click","x":5,"y":6}}'])
+
+    async def llm(messages):
+        return next(scripts)
+
+    async def deny():
+        return False
+
+    out = await run_agent(
+        conn, task_id, FakeDriver(), {"submitMode": "confirm"}, "g", llm=llm, on_submit=deny
+    )
+    assert out["status"] == "cancelled"
+    assert store.get_task(conn, task_id)["status"] == "cancelled"
+
+
+async def test_no_progress_stops_after_five_steps(tmp_path):
+    conn, task_id = setup(tmp_path)
+
+    async def llm(messages):
+        return '{"action":"wait","ms":1}'
+
+    driver = FakeDriver()  # screenshot always b"img-1"
+    out = await run_agent(conn, task_id, driver, {"submitMode": "auto"}, "g", llm=llm, max_steps=20)
+    assert out["status"] == "failed"
+    assert "no progress" in out["summary"].lower()
+
+
+async def test_paused_stops(tmp_path):
+    conn, task_id = setup(tmp_path)
+
+    async def llm(messages):
+        return '{"action":"wait","ms":1}'
+
+    def stop():
+        store.set_task_status(conn, task_id, "paused")
+        return True
+
+    out = await run_agent(
+        conn, task_id, FakeDriver(), {"submitMode": "auto"}, "g", llm=llm, should_stop=stop
+    )
+    assert out["status"] == "paused"
+
+
+class SlowReadyDriver(FakeDriver):
+    def __init__(self):
+        super().__init__()
+        self.ready = ["loading", "loading", "complete"]
+        self.ready_polls = 0
+
+    async def evaluate(self, expression, await_promise=False):
+        if expression == "document.readyState":
+            self.ready_polls += 1
+            return self.ready.pop(0) if self.ready else "complete"
+        return await super().evaluate(expression, await_promise)
+
+
+async def test_settle_waits_for_ready_state(tmp_path):
+    conn, task_id = setup(tmp_path)
+    scripts = iter(
+        [
+            '{"action":"click","x":1,"y":1}',
+            '{"action":"done","submitted":false,"summary":"x"}',
+        ]
+    )
+
+    async def llm(messages):
+        return next(scripts)
+
+    driver = SlowReadyDriver()
+    await run_agent(conn, task_id, driver, {"submitMode": "auto"}, "g", llm=llm, max_steps=3)
+    assert driver.ready_polls >= 3
