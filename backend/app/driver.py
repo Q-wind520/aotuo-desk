@@ -26,5 +26,10 @@ class CdpPageDriver:
     async def forward(self) -> None:
         await self.session.history("forward")
 
-    async def screenshot(self, scale: float = 1.0, viewport: tuple[int, int] | None = None) -> bytes:
-        return await self.session.screenshot(scale=scale, viewport=viewport)
+    async def screenshot(
+        self,
+        scale: float = 1.0,
+        viewport: tuple[int, int] | None = None,
+        origin: tuple[int, int] = (0, 0),
+    ) -> bytes:
+        return await self.session.screenshot(scale=scale, viewport=viewport, origin=origin)

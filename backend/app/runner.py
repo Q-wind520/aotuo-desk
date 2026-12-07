@@ -22,6 +22,39 @@ def build_settings(conn, task: dict) -> dict:
     }
 
 
+def history_from_logs(logs: list[dict]) -> tuple[list[dict], bool]:
+    """Rebuild the last agent actions from task logs for a resume."""
+    history: list[dict] = []
+    submitted = False
+    for log in logs:
+        step = str(log.get("step") or "")
+        if not step.startswith("step "):
+            continue
+        try:
+            number = int(step.split()[1])
+        except (IndexError, ValueError):
+            continue
+        parts = str(log.get("detail") or "").split(" | ", 2)
+        if len(parts) < 2:
+            continue
+        try:
+            action = json.loads(parts[1])
+        except json.JSONDecodeError:
+            continue
+        name = str(action.get("action") or "")
+        if name == "submit":
+            submitted = True
+        history.append(
+            {
+                "step": number,
+                "thought": parts[0],
+                "action": name,
+                "result": parts[2] if len(parts) > 2 else "",
+            }
+        )
+    return history[-8:], submitted
+
+
 class Runner:
     def __init__(
         self,
@@ -49,7 +82,7 @@ class Runner:
             status = self._status()
             if status == "confirmed":
                 return True
-            if status == "cancelled":
+            if status in {"cancelled", "failed"}:
                 return False
             await asyncio.sleep(1)
         return False
@@ -58,10 +91,9 @@ class Runner:
         task = store.get_task(self.conn, self.task_id)
         if task is None:
             return
-        resumed = any(
-            str(log.get("step", "")).startswith("step ")
-            for log in store.list_logs(self.conn, self.task_id)
-        )
+        logs = store.list_logs(self.conn, self.task_id, limit=200)
+        resumed = any(str(log.get("step", "")).startswith("step ") for log in logs)
+        history, initial_submitted = history_from_logs(logs)
         store.add_log(
             self.conn,
             self.task_id,
@@ -86,7 +118,9 @@ class Runner:
                 build_settings(self.conn, task),
                 self.goal,
                 on_submit=self._wait_for_confirm,
-                should_stop=lambda: self._status() == "paused",
+                should_stop=lambda: self._status() in {"paused", "failed", "cancelled"},
+                initial_history=history if resumed else None,
+                initial_submitted=initial_submitted,
             )
             store.add_log(
                 self.conn, self.task_id, "agent", "info", json.dumps(out, ensure_ascii=False)

@@ -2,7 +2,9 @@ import asyncio
 import base64
 import json
 
-from app.cdp import CdpSession
+import pytest
+
+from app.cdp import CdpSession, CdpUnavailableError
 
 
 class FakeWs:
@@ -82,4 +84,26 @@ async def test_handle_dialogs_accepts_confirm():
             break
     assert any(m.get("method") == "Page.handleJavaScriptDialog" for m in ws.sent)
     task.cancel()
+    await session.close()
+
+
+async def test_screenshot_clip_uses_scroll_origin():
+    ws = FakeWs()
+    session = CdpSession.from_socket(ws)
+    ws.incoming.put_nowait(
+        json.dumps({"id": 1, "result": {"data": base64.b64encode(b"png").decode()}})
+    )
+    await session.screenshot(scale=0.5, viewport=(1280, 720), origin=(0, 900))
+    assert ws.sent[0]["params"]["clip"]["y"] == 900
+    await session.close()
+
+
+async def test_closed_socket_fails_pending_command():
+    ws = FakeWs()
+    session = CdpSession.from_socket(ws)
+    task = asyncio.create_task(session.evaluate("1"))
+    await asyncio.sleep(0.05)
+    await ws.close()
+    with pytest.raises(CdpUnavailableError):
+        await asyncio.wait_for(task, 2)
     await session.close()

@@ -81,3 +81,28 @@ def test_cancel_marks_cancelled(tmp_path):
     ).json()["id"]
     client.post(f"/tasks/{tid}/cancel", headers=H)
     assert client.get("/tasks", headers=H).json()[0]["status"] == "cancelled"
+
+
+def test_abort_cancels_runner(tmp_path):
+    client = TestClient(create_app(db_path=str(tmp_path / "a.db"), token="t"))
+    aid = client.post("/accounts", json={"name": "A", "platform": "x"}, headers=H).json()["id"]
+    tid = client.post(
+        "/tasks",
+        json={"account_id": aid, "url": "x", "mode": "auto"},
+        headers=H,
+    ).json()["id"]
+
+    class FakeTask:
+        def __init__(self):
+            self.cancelled = False
+
+        def done(self):
+            return False
+
+        def cancel(self):
+            self.cancelled = True
+
+    fake = FakeTask()
+    client.app.state.runners[tid] = fake
+    client.post(f"/tasks/{tid}/abort", json={"error": "stop"}, headers=H)
+    assert fake.cancelled is True

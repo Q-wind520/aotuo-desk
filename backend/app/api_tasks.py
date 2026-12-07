@@ -96,7 +96,10 @@ def abort_task(request: Request, task_id: int, payload: dict = Body(default={}))
         raise HTTPException(status_code=404, detail="task not found")
     reason = payload.get("error") or "aborted"
     store.set_task_status(_conn(request), task_id, "failed", str(reason))
-    store.add_log(_conn(request), task_id, "error", "error", str(reason))
+    store.add_log(_conn(request), task_id, "abort", "warning", str(reason))
+    running = request.app.state.runners.get(task_id)
+    if running is not None and not running.done():
+        running.cancel()
     return {"ok": True}
 
 

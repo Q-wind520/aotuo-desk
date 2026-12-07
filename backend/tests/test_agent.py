@@ -12,7 +12,7 @@ class FakeDriver:
         self.values = {}
         self.shot = b"img-1"
 
-    async def screenshot(self, scale=1.0, viewport=None):
+    async def screenshot(self, scale=1.0, viewport=None, origin=(0, 0)):
         return self.shot
 
     async def evaluate(self, expression, await_promise=False):
@@ -21,6 +21,8 @@ class FakeDriver:
             return json.dumps({"w": 1280, "h": 720, "url": "https://example.test", "title": "T"})
         if "innerText" in expression:
             return "页面内容"
+        if expression == "document.readyState":
+            return "complete"
         return self.values.get(expression, 1)
 
     async def click(self, x, y):
@@ -209,3 +211,173 @@ async def test_settle_waits_for_ready_state(tmp_path):
     driver = SlowReadyDriver()
     await run_agent(conn, task_id, driver, {"submitMode": "auto"}, "g", llm=llm, max_steps=3)
     assert driver.ready_polls >= 3
+
+
+async def test_pause_during_model_call_does_not_execute(tmp_path):
+    conn, task_id = setup(tmp_path)
+
+    async def llm(messages):
+        store.set_task_status(conn, task_id, "paused")
+        return '{"action":"click","x":1,"y":1}'
+
+    def stop():
+        return store.get_task(conn, task_id)["status"] == "paused"
+
+    driver = FakeDriver()
+    out = await run_agent(
+        conn, task_id, driver, {"submitMode": "auto"}, "g", llm=llm,
+        should_stop=stop, max_steps=3,
+    )
+    assert out["status"] == "paused"
+    assert driver.clicks == []
+
+
+async def test_abort_status_preserved(tmp_path):
+    conn, task_id = setup(tmp_path)
+    called = {"llm": 0}
+
+    async def llm(messages):
+        called["llm"] += 1
+        return '{"action":"click","x":1,"y":1}'
+
+    def stop():
+        store.set_task_status(conn, task_id, "failed", "aborted")
+        return True
+
+    out = await run_agent(
+        conn, task_id, FakeDriver(), {"submitMode": "auto"}, "g", llm=llm, should_stop=stop
+    )
+    assert out["status"] == "failed"
+    assert called["llm"] == 0
+    assert store.get_task(conn, task_id)["status"] == "failed"
+
+
+async def test_confirm_returns_to_running(tmp_path):
+    conn, task_id = setup(tmp_path)
+    scripts = iter(
+        [
+            '{"action":"submit","next":{"action":"click","x":5,"y":6}}',
+            '{"action":"done","submitted":true,"summary":"ok"}',
+        ]
+    )
+    seen = {"calls": 0}
+
+    async def llm(messages):
+        seen["calls"] += 1
+        if seen["calls"] == 2:
+            assert store.get_task(conn, task_id)["status"] == "running"
+        return next(scripts)
+
+    async def approve():
+        return True
+
+    out = await run_agent(
+        conn, task_id, FakeDriver(), {"submitMode": "confirm"}, "g", llm=llm, on_submit=approve
+    )
+    assert out["status"] == "completed"
+
+
+async def test_hybrid_requires_confirmation(tmp_path):
+    conn, task_id = setup(tmp_path)
+    scripts = iter(
+        [
+            '{"action":"submit","next":{"action":"click","x":5,"y":6}}',
+            '{"action":"done","submitted":true,"summary":"ok"}',
+        ]
+    )
+    approved = {"value": False}
+
+    async def llm(messages):
+        return next(scripts)
+
+    async def approve():
+        approved["value"] = True
+        return True
+
+    out = await run_agent(
+        conn, task_id, FakeDriver(), {"submitMode": "hybrid"}, "g", llm=llm, on_submit=approve
+    )
+    assert approved["value"] is True
+    assert out["status"] == "completed"
+
+
+async def test_settle_after_submit_next(tmp_path):
+    conn, task_id = setup(tmp_path)
+    scripts = iter(
+        [
+            '{"action":"submit","next":{"action":"click","x":5,"y":6}}',
+            '{"action":"done","submitted":true,"summary":"ok"}',
+        ]
+    )
+
+    async def llm(messages):
+        return next(scripts)
+
+    driver = SlowReadyDriver()
+    await run_agent(conn, task_id, driver, {"submitMode": "auto"}, "g", llm=llm, max_steps=4)
+    assert driver.ready_polls >= 3
+
+
+class FlakyReadyDriver(FakeDriver):
+    def __init__(self):
+        super().__init__()
+        self.failed = False
+        self.polls = 0
+
+    async def evaluate(self, expression, await_promise=False):
+        if expression == "document.readyState":
+            self.polls += 1
+            if not self.failed:
+                self.failed = True
+                raise RuntimeError("Execution context was destroyed")
+            return "complete"
+        return await super().evaluate(expression, await_promise)
+
+
+async def test_transient_ready_state_error_is_retried(tmp_path):
+    conn, task_id = setup(tmp_path)
+    scripts = iter(
+        [
+            '{"action":"click","x":1,"y":1}',
+            '{"action":"done","submitted":false,"summary":"x"}',
+        ]
+    )
+
+    async def llm(messages):
+        return next(scripts)
+
+    driver = FlakyReadyDriver()
+    out = await run_agent(conn, task_id, driver, {"submitMode": "auto"}, "g", llm=llm, max_steps=3)
+    assert driver.polls >= 2
+    assert out["status"] == "failed"  # done submitted=false, but not an exception
+
+
+async def test_no_progress_with_different_clicks(tmp_path):
+    conn, task_id = setup(tmp_path)
+
+    async def llm(messages):
+        return '{"action":"click","x":1,"y":5}'
+
+    driver = FakeDriver()
+    out = await run_agent(conn, task_id, driver, {"submitMode": "auto"}, "g", llm=llm, max_steps=10)
+    assert out["status"] == "failed"
+    assert "no progress" in out["summary"].lower()
+
+
+async def test_resume_accepts_prior_submit(tmp_path):
+    conn, task_id = setup(tmp_path)
+
+    async def llm(messages):
+        return '{"action":"done","submitted":true,"summary":"ok"}'
+
+    out = await run_agent(
+        conn,
+        task_id,
+        FakeDriver(),
+        {"submitMode": "auto"},
+        "g",
+        llm=llm,
+        initial_history=[{"step": 1, "thought": "", "action": "submit", "result": "clicked"}],
+        initial_submitted=True,
+    )
+    assert out["status"] == "completed"

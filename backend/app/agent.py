@@ -55,20 +55,37 @@ def _loads(value):
     return value
 
 
+async def _evaluate_retry(driver, expression: str, attempts: int = 3):
+    last: Exception | None = None
+    for _ in range(attempts):
+        try:
+            return await driver.evaluate(expression)
+        except Exception as exc:  # noqa: BLE001 - navigation can destroy the context
+            last = exc
+            await asyncio.sleep(0.2)
+    raise last if last is not None else RuntimeError("evaluate failed")
+
+
 async def _observe(driver) -> dict:
     meta = _loads(
-        await driver.evaluate(
+        await _evaluate_retry(
+            driver,
             "JSON.stringify({w: window.innerWidth, h: window.innerHeight, "
-            "url: location.href, title: document.title})"
+            "sx: window.scrollX, sy: window.scrollY, "
+            "url: location.href, title: document.title})",
         )
     )
     if not isinstance(meta, dict):
         meta = {}
     width = int(meta.get("w") or 1280)
     height = int(meta.get("h") or 720)
-    text = await driver.evaluate("(document.body && document.body.innerText) || ''")
+    text = await _evaluate_retry(driver, "(document.body && document.body.innerText) || ''")
     scale = min(1.0, 1280 / max(width, height, 1))
-    png = await driver.screenshot(scale=scale, viewport=(width, height))
+    png = await driver.screenshot(
+        scale=scale,
+        viewport=(width, height),
+        origin=(int(meta.get("sx") or 0), int(meta.get("sy") or 0)),
+    )
     return {
         "url": str(meta.get("url") or ""),
         "title": str(meta.get("title") or ""),
@@ -133,11 +150,23 @@ async def _settle(driver) -> None:
     loop = asyncio.get_running_loop()
     deadline = loop.time() + 8.0
     while loop.time() < deadline:
-        state = await driver.evaluate("document.readyState")
+        try:
+            state = await driver.evaluate("document.readyState")
+        except Exception:  # noqa: BLE001 - navigation destroyed the context
+            state = "loading"
         if state == "complete":
             break
         await asyncio.sleep(0.2)
     await asyncio.sleep(0.25)
+
+
+def _stop_result(conn, task_id: int, steps: int) -> dict:
+    task = store.get_task(conn, task_id) or {}
+    status = task.get("status") or ""
+    if status in {"failed", "cancelled"}:
+        return {"status": status, "steps": steps, "summary": task.get("error") or status}
+    store.set_task_status(conn, task_id, "paused")
+    return {"status": "paused", "steps": steps, "summary": "paused"}
 
 
 async def _execute(driver, action: dict, observation: dict) -> str:
@@ -201,8 +230,16 @@ async def run_agent(
     should_stop: Callable[[], bool] | None = None,
     on_submit: Callable[[], Awaitable[bool]] | None = None,
     max_steps: int | None = None,
+    initial_history: list[dict] | None = None,
+    initial_submitted: bool = False,
 ) -> dict:
     max_steps = max_steps or int(settings.get("maxAgentSteps", 120))
+    current = store.get_task(conn, task_id)
+    if current is not None and current["status"] in {"failed", "cancelled"}:
+        store.add_log(conn, task_id, "agent", "info", f"already {current['status']}")
+        return {"status": current["status"], "steps": 0, "summary": current.get("error") or current["status"]}
+    if current is not None and current["status"] == "paused":
+        return {"status": "paused", "steps": 0, "summary": "paused"}
     store.set_task_status(conn, task_id, "running")
     store.add_log(conn, task_id, "agent", "info", f"goal: {goal}")
 
@@ -210,8 +247,8 @@ async def run_agent(
     if session is not None and hasattr(session, "handle_dialogs"):
         session.handle_dialogs()
 
-    history: list[dict] = []
-    submitted = False
+    history: list[dict] = list(initial_history or [])
+    submitted = bool(initial_submitted)
     invalid = 0
     steps = 0
     last_signature: str | None = None
@@ -220,12 +257,14 @@ async def run_agent(
     try:
         for step in range(1, max_steps + 1):
             if should_stop is not None and should_stop():
-                store.set_task_status(conn, task_id, "paused")
-                return {"status": "paused", "steps": steps, "summary": "paused"}
+                return _stop_result(conn, task_id, steps)
 
             observation = await _observe(driver)
             messages = _messages(goal, observation, history, max_steps - steps)
             raw = await (llm(messages) if llm is not None else call_model(settings, messages))
+
+            if should_stop is not None and should_stop():
+                return _stop_result(conn, task_id, steps)
             try:
                 action = parse_action(raw)
             except ActionError as exc:
@@ -249,18 +288,20 @@ async def run_agent(
 
             if name == "submit":
                 next_action = action["next"]
-                if settings.get("submitMode") == "confirm" and on_submit is not None:
+                if settings.get("submitMode") in {"confirm", "hybrid"} and on_submit is not None:
                     store.set_task_status(conn, task_id, "awaiting_confirm")
                     store.add_log(conn, task_id, "confirm", "info", "waiting for user confirmation")
                     approved = await on_submit()
                     if not approved:
                         return _finish(conn, task_id, "cancelled", "submit cancelled", steps)
+                    store.set_task_status(conn, task_id, "running")
                 result = await _execute(driver, next_action, observation)
                 submitted = True
             else:
                 result = await _execute(driver, action, observation)
 
-            if name in {"click", "navigate", "back", "forward"}:
+            executed = next_action if name == "submit" else action
+            if executed["action"] in {"click", "navigate", "back", "forward"}:
                 await _settle(driver)
             else:
                 await asyncio.sleep(0.15)
@@ -279,9 +320,11 @@ async def run_agent(
             )
             history = history[-8:]
 
-            signature = hashlib.sha256(
-                observation["png"] + json.dumps(result, ensure_ascii=False).encode()
-            ).hexdigest()
+            executed_name = next_action["action"] if name == "submit" else name
+            signature_bytes = observation["png"]
+            if executed_name == "js":
+                signature_bytes += json.dumps(result, ensure_ascii=False).encode()
+            signature = hashlib.sha256(signature_bytes).hexdigest()
             if signature == last_signature:
                 stalled += 1
             else:

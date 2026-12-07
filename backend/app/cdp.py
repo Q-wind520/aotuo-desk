@@ -48,6 +48,7 @@ class CdpSession:
         self._events: asyncio.Queue[dict] = asyncio.Queue()
         self._reader = asyncio.create_task(self._read_loop())
         self._dialogs: asyncio.Task | None = None
+        self._closed = False
 
     @classmethod
     def from_socket(cls, ws) -> "CdpSession":
@@ -76,8 +77,16 @@ class CdpSession:
             raise
         except Exception:  # noqa: BLE001 - a closed socket ends the loop
             pass
+        finally:
+            self._closed = True
+            for future in self._pending.values():
+                if not future.done():
+                    future.set_exception(CdpUnavailableError("cdp connection closed"))
+            self._pending.clear()
 
     async def _send(self, method: str, params: dict | None = None) -> dict:
+        if self._closed:
+            raise CdpUnavailableError("cdp connection closed")
         self._next_id += 1
         message_id = self._next_id
         future = asyncio.get_running_loop().create_future()
@@ -85,7 +94,11 @@ class CdpSession:
         await self._ws.send(
             json.dumps({"id": message_id, "method": method, "params": params or {}})
         )
-        payload = await future
+        try:
+            payload = await asyncio.wait_for(future, timeout=30)
+        except asyncio.TimeoutError as exc:
+            self._pending.pop(message_id, None)
+            raise CdpUnavailableError(f"{method}: timed out") from exc
         if "error" in payload:
             raise RuntimeError(f"{method}: {payload['error']}")
         return payload.get("result", {})
@@ -97,14 +110,17 @@ class CdpSession:
 
     def handle_dialogs(self) -> asyncio.Task:
         async def run() -> None:
-            await self._send("Page.enable")
-            while True:
-                event = await self._events.get()
-                if event.get("method") == "Page.javascriptDialogOpening":
-                    try:
-                        await self._send("Page.handleJavaScriptDialog", {"accept": True})
-                    except Exception:  # noqa: BLE001 - dialog may already be gone
-                        pass
+            try:
+                await self._send("Page.enable")
+                while True:
+                    event = await self._events.get()
+                    if event.get("method") == "Page.javascriptDialogOpening":
+                        try:
+                            await self._send("Page.handleJavaScriptDialog", {"accept": True})
+                        except Exception:  # noqa: BLE001 - dialog may already be gone
+                            pass
+            except (asyncio.CancelledError, Exception):  # noqa: BLE001
+                pass
 
         self._dialogs = asyncio.create_task(run())
         return self._dialogs
@@ -146,13 +162,14 @@ class CdpSession:
         self,
         scale: float = 1.0,
         viewport: tuple[int, int] | None = None,
+        origin: tuple[int, int] = (0, 0),
     ) -> bytes:
         params: dict = {"format": "png"}
         if scale < 1 and viewport is not None:
             width, height = viewport
             params["clip"] = {
-                "x": 0,
-                "y": 0,
+                "x": int(origin[0]),
+                "y": int(origin[1]),
                 "width": width,
                 "height": height,
                 "scale": scale,
@@ -161,6 +178,7 @@ class CdpSession:
         return base64.b64decode(result["data"])
 
     async def close(self) -> None:
+        self._closed = True
         if self._dialogs is not None:
             self._dialogs.cancel()
         self._reader.cancel()
