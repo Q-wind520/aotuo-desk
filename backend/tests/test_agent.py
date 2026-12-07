@@ -86,14 +86,17 @@ async def test_done_without_submit_fails(tmp_path):
     assert out["status"] == "failed"
 
 
-async def test_invalid_action_twice_fails(tmp_path):
+async def test_invalid_action_three_times_fails(tmp_path):
     conn, task_id = setup(tmp_path)
+    calls = {"n": 0}
 
     async def llm(messages):
+        calls["n"] += 1
         return "not json"
 
     out = await run_agent(conn, task_id, FakeDriver(), {"submitMode": "auto"}, "g", llm=llm)
     assert out["status"] == "failed"
+    assert calls["n"] == 3
 
 
 async def test_max_steps_fails(tmp_path):
@@ -381,3 +384,76 @@ async def test_resume_accepts_prior_submit(tmp_path):
         initial_submitted=True,
     )
     assert out["status"] == "completed"
+
+
+class FailingDriver(FakeDriver):
+    def __init__(self):
+        super().__init__()
+        self.failed = False
+
+    async def evaluate(self, expression, await_promise=False):
+        if "innerText" in expression:
+            raise RuntimeError("boom")
+        return await super().evaluate(expression, await_promise)
+
+
+async def test_failure_saves_screenshot(tmp_path):
+    conn, task_id = setup(tmp_path)
+
+    async def llm(messages):
+        return '{"action":"done","submitted":false,"summary":"x"}'
+
+    out = await run_agent(
+        conn,
+        task_id,
+        FailingDriver(),
+        {"submitMode": "auto"},
+        "g",
+        llm=llm,
+        max_steps=2,
+        shot_dir=tmp_path,
+    )
+    assert out["status"] == "failed"
+    assert (tmp_path / f"task-{task_id}.png").exists()
+
+
+async def test_page_unchanged_is_logged(tmp_path):
+    conn, task_id = setup(tmp_path)
+
+    async def llm(messages):
+        return '{"action":"wait","ms":1}'
+
+    await run_agent(conn, task_id, FakeDriver(), {"submitMode": "auto"}, "g", llm=llm, max_steps=3)
+    details = " ".join(line["detail"] for line in store.list_logs(conn, task_id))
+    assert "page unchanged" in details
+
+
+class ScaleDriver(FakeDriver):
+    def __init__(self):
+        super().__init__()
+        self.scale = None
+        self.origin = None
+
+    async def evaluate(self, expression, await_promise=False):
+        if "innerWidth" in expression:
+            return json.dumps(
+                {"w": 1280, "h": 720, "dpr": 2, "sx": 0, "sy": 0,
+                 "url": "https://example.test", "title": "T"}
+            )
+        return await super().evaluate(expression, await_promise)
+
+    async def screenshot(self, scale=1.0, viewport=None, origin=(0, 0)):
+        self.scale = scale
+        self.origin = origin
+        return self.shot
+
+
+async def test_screenshot_scale_accounts_for_device_pixel_ratio(tmp_path):
+    conn, task_id = setup(tmp_path)
+
+    async def llm(messages):
+        return '{"action":"done","submitted":false,"summary":"x"}'
+
+    driver = ScaleDriver()
+    await run_agent(conn, task_id, driver, {"submitMode": "auto"}, "g", llm=llm, max_steps=1)
+    assert driver.scale == 0.5

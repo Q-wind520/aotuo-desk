@@ -20,6 +20,14 @@ CONSOLE_MARK = "out/renderer/index.html"
 FIXTURE = (ROOT / "scripts" / "agent_fixture.html").as_uri()
 
 
+def is_app_surface(url: str) -> bool:
+    return (
+        CONSOLE_MARK in url
+        or url.startswith("http://localhost")
+        or url.startswith("http://127.0.0.1")
+    )
+
+
 def discover_port() -> int:
     return int((USER_DATA / "DevToolsActivePort").read_text().split("\n")[0])
 
@@ -37,7 +45,7 @@ async def wait_ready(session: CdpSession, timeout: float = 20.0) -> None:
 async def main() -> int:
     port = discover_port()
     targets = list_targets(f"http://127.0.0.1:{port}")
-    page = next((t for t in targets if CONSOLE_MARK not in t["url"]), None)
+    page = next((t for t in targets if not is_app_surface(t["url"])), None)
     if page is None:
         print("SMOKE FAIL: open an account page first", file=sys.stderr)
         return 1
@@ -66,8 +74,9 @@ async def main() -> int:
         }
 
         goal = (
-            "这是一次点击测试：点击页面上文字为「确认领取」的按钮。"
-            "点击成功即算完成并已提交，随后返回 done 且 submitted=true。"
+            "这是一次点击测试：用 submit 动作提交，next 放点击文字为「确认领取」按钮的 js"
+            "（例如 document.getElementById('target').click()）。"
+            "页面显示点击成功后返回 done，submitted=true。"
         )
         out = await run_agent(conn, task_id, driver, settings, goal, max_steps=20)
         text = str(await driver.evaluate("document.body.innerText") or "")

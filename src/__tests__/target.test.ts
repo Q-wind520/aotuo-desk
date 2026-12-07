@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveTaskTarget } from "../lib/target";
+import { hasStartTarget, resolveTaskTarget } from "../lib/target";
 import { isUrlLike } from "../lib/target";
 
 const qingline = {
@@ -32,6 +32,8 @@ describe("resolveTaskTarget", () => {
 
   it("returns an empty start url when the platform has no console", () => {
     const empty = { ...qingline, entry: "", console: "" };
-    expect(resolveTaskTarget("最新的", empty).startUrl).toBe("");
+    const target = resolveTaskTarget("最新的", empty);
+    expect(target.startUrl).toBe("");
+    expect(hasStartTarget(target)).toBe(false);
   });
 });

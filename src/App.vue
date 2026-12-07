@@ -159,7 +159,8 @@
           <div class="hint error" v-if="needsLogin">当前浏览器停在登录页，请先扫码登录，再打开作业页</div>
           <div class="hint error" v-else-if="linkIssue">{{ linkIssue }}</div>
           <div class="hint" v-else-if="!ready">四项条件齐备后「开始」可用</div>
-          <div class="hint" v-if="targetIsFuzzy">实验性：AI 会从平台控制台自行寻找目标</div>
+          <div class="hint error" v-if="targetIsFuzzy && !targetHasStart">该平台没有配置控制台地址，无法启动模糊目标</div>
+          <div class="hint" v-else-if="targetIsFuzzy">实验性：AI 会从平台控制台自行寻找目标</div>
         </section>
 
         <aside class="inspector" v-if="!inspectorHidden">
@@ -169,7 +170,7 @@
               <span class="panel-state" v-if="selectedTask">{{ selectedTaskStatus }}</span>
             </div>
             <div class="panel-empty" v-if="!selectedTask">
-              还没有任务。<br />填好左侧四项后点「开始」，答题进度和日志会出现在这里。
+              还没有任务。<br />填好左侧四项后点「开始」，AI 的操作步骤和日志会出现在这里。
             </div>
             <template v-else>
               <div class="panel-row"><span>状态</span><b>{{ selectedTaskStatus }}</b></div>
@@ -422,7 +423,7 @@
           <el-input v-model="settings.model" />
         </el-form-item>
         <el-form-item label="视觉模型">
-          <el-input v-model="settings.visionModel" placeholder="留空则不用截图识别" />
+          <el-input v-model="settings.visionModel" placeholder="用于看截图，留空沿用文本模型" />
         </el-form-item>
         <el-form-item label="主题">
           <el-select v-model="theme">
@@ -451,7 +452,7 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { backend } from "./lib/backend";
 import { accountNameError, canStart, PLATFORMS, type Platform } from "./lib/platforms";
 import { linkError, normalizeUrl } from "./lib/validate";
-import { resolveTaskTarget, type TaskTarget } from "./lib/target";
+import { hasStartTarget, resolveTaskTarget, type TaskTarget } from "./lib/target";
 import Icon from "./components/Icon.vue";
 import type { Task } from "./api";
 import pkg from "../package.json";
@@ -573,10 +574,11 @@ const selectedTaskProgress = computed(() => {
   const task = selectedTaskRecord.value;
   return task ? `${task.progress}` : "";
 });
-const targetIsFuzzy = computed(() => {
-  if (!link.value.trim()) return false;
-  return resolveTaskTarget(link.value, platformById(selectedPlatform.value)).fuzzy;
-});
+const currentTarget = computed(() =>
+  resolveTaskTarget(link.value, platformById(selectedPlatform.value)),
+);
+const targetIsFuzzy = computed(() => Boolean(link.value.trim()) && currentTarget.value.fuzzy);
+const targetHasStart = computed(() => hasStartTarget(currentTarget.value));
 const linkIssue = computed(() => linkError(link.value, platformById(selectedPlatform.value)));
 const needsLogin = computed(() => /\/(login|signin|passport)(\/|$|\?)/i.test(address.value));
 const ready = computed(
@@ -588,7 +590,8 @@ const ready = computed(
       platformId: selectedPlatform.value,
       accountId: selectedAccount.value,
       link: link.value,
-    }),
+    }) &&
+    hasStartTarget(resolveTaskTarget(link.value, platformById(selectedPlatform.value))),
 );
 
 const STATUS_TEXT: Record<string, string> = {
@@ -985,9 +988,11 @@ async function abortCurrentTask(): Promise<void> {
 async function resumeCurrentTask(): Promise<void> {
   const task = selectedTaskRecord.value;
   if (!task) return;
-  const target =
-    taskStartInfo.get(task.id) ??
-    resolveTaskTarget(task.url, platformById(selectedPlatform.value));
+  const account = accounts.value.find((item) => item.id === task.account_id);
+  const platform = account
+    ? platformById(account.platform)
+    : platformById(selectedPlatform.value);
+  const target = taskStartInfo.get(task.id) ?? resolveTaskTarget(task.url, platform);
   if (!target.startUrl) {
     ElMessage.error("该平台没有配置控制台地址");
     return;

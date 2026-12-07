@@ -120,7 +120,9 @@ def confirm_task(request: Request, task_id: int) -> dict:
 
 @router.post("/tasks/{task_id}/cancel")
 def cancel_task(request: Request, task_id: int) -> dict:
-    return _status(request, task_id, "cancelled")
+    out = _status(request, task_id, "cancelled")
+    store.add_log(_conn(request), task_id, "cancel", "info", "cancelled by user")
+    return out
 
 
 @router.get("/tasks/{task_id}/events")

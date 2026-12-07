@@ -33,3 +33,8 @@ def test_submit_next_must_be_executable_action():
 def test_map_image_point_scales_to_layout_viewport():
     assert map_image_point(640, 360, (1280, 720), (656, 369)) == (328, 184)
     assert map_image_point(10, 20, (100, 100), (200, 200)) == (20, 40)
+
+
+def test_submit_next_rejects_done():
+    with pytest.raises(ActionError):
+        parse_action('{"action":"submit","next":{"action":"done","submitted":true,"summary":"x"}}')

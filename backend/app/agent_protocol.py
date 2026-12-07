@@ -25,7 +25,7 @@ ALLOWED_ACTIONS = frozenset(
     }
 )
 
-_EXECUTABLE_ACTIONS = ALLOWED_ACTIONS - {"submit"}
+_EXECUTABLE_ACTIONS = ALLOWED_ACTIONS - {"submit", "done"}
 
 
 def _number(value: object, field: str) -> float:

@@ -81,6 +81,8 @@ def test_cancel_marks_cancelled(tmp_path):
     ).json()["id"]
     client.post(f"/tasks/{tid}/cancel", headers=H)
     assert client.get("/tasks", headers=H).json()[0]["status"] == "cancelled"
+    events = client.get(f"/tasks/{tid}/events", headers=H).json()
+    assert any(event["step"] == "cancel" for event in events)
 
 
 def test_abort_cancels_runner(tmp_path):

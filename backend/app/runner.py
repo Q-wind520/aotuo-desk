@@ -16,7 +16,7 @@ def build_settings(conn, task: dict) -> dict:
         **saved,
         "apiKey": secrets.get_api_key() or saved.get("apiKey", ""),
         "submitMode": task.get("mode", "confirm"),
-        "dryRun": bool(saved.get("dryRun", False)),
+        "dryRun": False,
         "maxAgentSteps": int(saved.get("maxAgentSteps", 120)),
         "confidenceThreshold": float(saved.get("confidenceThreshold", 0.6)),
     }
@@ -101,6 +101,12 @@ class Runner:
             "info",
             f"start_url: {self.start_url} | goal: {self.goal}",
         )
+        saved = database.get_setting(self.conn, "app_settings", {}) or {}
+        if saved.get("dryRun"):
+            store.add_log(
+                self.conn, self.task_id, "agent", "warning",
+                "演练模式不适用于自由模式，已忽略",
+            )
         session = await CdpSession.connect(self.target_ws_url)
         driver = CdpPageDriver(session)
         try:

@@ -7,6 +7,8 @@ import base64
 import hashlib
 import json
 import struct
+import tempfile
+from pathlib import Path
 from typing import Awaitable, Callable
 
 import httpx
@@ -72,6 +74,7 @@ async def _observe(driver) -> dict:
             driver,
             "JSON.stringify({w: window.innerWidth, h: window.innerHeight, "
             "sx: window.scrollX, sy: window.scrollY, "
+            "dpr: window.devicePixelRatio, "
             "url: location.href, title: document.title})",
         )
     )
@@ -80,7 +83,8 @@ async def _observe(driver) -> dict:
     width = int(meta.get("w") or 1280)
     height = int(meta.get("h") or 720)
     text = await _evaluate_retry(driver, "(document.body && document.body.innerText) || ''")
-    scale = min(1.0, 1280 / max(width, height, 1))
+    dpr = float(meta.get("dpr") or 1) or 1
+    scale = min(1.0, 1280 / (max(width, height, 1) * dpr))
     png = await driver.screenshot(
         scale=scale,
         viewport=(width, height),
@@ -169,6 +173,17 @@ def _stop_result(conn, task_id: int, steps: int) -> dict:
     return {"status": "paused", "steps": steps, "summary": "paused"}
 
 
+async def _save_failure_shot(driver, conn, task_id: int, shot_dir: Path | None) -> None:
+    try:
+        base = Path(shot_dir) if shot_dir is not None else Path(tempfile.gettempdir()) / "exam-console-shots"
+        base.mkdir(parents=True, exist_ok=True)
+        path = base / f"task-{task_id}.png"
+        path.write_bytes(await driver.screenshot())
+        store.add_log(conn, task_id, "error", "error", f"screenshot: {path}")
+    except Exception:  # noqa: BLE001 - a failed diagnostic must not mask the original error
+        pass
+
+
 async def _execute(driver, action: dict, observation: dict) -> str:
     name = action["action"]
     if name == "js":
@@ -232,6 +247,7 @@ async def run_agent(
     max_steps: int | None = None,
     initial_history: list[dict] | None = None,
     initial_submitted: bool = False,
+    shot_dir: Path | None = None,
 ) -> dict:
     max_steps = max_steps or int(settings.get("maxAgentSteps", 120))
     current = store.get_task(conn, task_id)
@@ -271,7 +287,7 @@ async def run_agent(
                 invalid += 1
                 history.append({"error": str(exc)})
                 store.add_log(conn, task_id, f"step {step}", "warning", f"invalid action: {exc}")
-                if invalid >= 2:
+                if invalid >= 3:
                     return _finish(conn, task_id, "failed", f"invalid model action: {exc}", steps)
                 continue
             invalid = 0
@@ -327,6 +343,8 @@ async def run_agent(
             signature = hashlib.sha256(signature_bytes).hexdigest()
             if signature == last_signature:
                 stalled += 1
+                if stalled > 1:
+                    store.add_log(conn, task_id, f"step {step}", "warning", "page unchanged")
             else:
                 stalled = 1
                 last_signature = signature
@@ -335,5 +353,6 @@ async def run_agent(
 
         return _finish(conn, task_id, "failed", f"max steps ({max_steps}) reached", steps)
     except Exception as exc:  # noqa: BLE001 - one failed task must not kill the sidecar
+        await _save_failure_shot(driver, conn, task_id, shot_dir)
         store.add_log(conn, task_id, "error", "error", str(exc))
         return _finish(conn, task_id, "failed", str(exc), steps)

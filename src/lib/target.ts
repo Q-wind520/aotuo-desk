@@ -24,3 +24,7 @@ export function resolveTaskTarget(raw: string, platform?: Platform): TaskTarget 
     fuzzy: true,
   };
 }
+
+export function hasStartTarget(target: TaskTarget): boolean {
+  return Boolean(target.startUrl);
+}

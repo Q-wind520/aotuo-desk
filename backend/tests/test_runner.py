@@ -40,3 +40,17 @@ def test_history_from_logs_rebuilds_submit_state():
     history, submitted = history_from_logs(logs)
     assert [item["action"] for item in history] == ["click", "submit"]
     assert submitted is True
+
+
+def test_build_settings_disables_dry_run(tmp_path):
+    from app import db, store
+    from app.runner import build_settings
+
+    conn = db.connect(str(tmp_path / "a.db"))
+    db.init_schema(conn)
+    store.init_schema(conn)
+    from app import db as database
+
+    database.set_setting(conn, "app_settings", {"dryRun": True})
+    settings = build_settings(conn, {"mode": "auto"})
+    assert settings["dryRun"] is False
