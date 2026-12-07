@@ -6,6 +6,7 @@ export type Settings = {
   submitMode: "auto" | "confirm" | "hybrid";
   concurrency: number;
   dryRun: boolean;
+  maxAgentSteps: number;
 };
 
 export type Task = {
@@ -25,6 +26,7 @@ export type Api = {
   pauseTask: (id: number) => Promise<void>;
   resumeTask: (id: number) => Promise<void>;
   confirmTask: (id: number) => Promise<void>;
+  cancelTask: (id: number) => Promise<void>;
   getTaskEvents: (id: number) => Promise<{ step: string; level: string; detail: string; created_at: string }[]>;
   abortTask: (id: number, error: string) => Promise<void>;
   validateConnection: (input: { baseUrl: string; apiKey: string }) => Promise<{ ok: boolean; error?: string }>;
@@ -72,6 +74,9 @@ export function createApi(baseUrl: string, token: string): Api {
     },
     async confirmTask(id) {
       await fetch(`${baseUrl}/tasks/${id}/confirm`, { method: "POST", headers });
+    },
+    async cancelTask(id) {
+      await fetch(`${baseUrl}/tasks/${id}/cancel`, { method: "POST", headers });
     },
     async validateConnection(input) {
       const response = await fetch(`${baseUrl}/settings/validate`, {

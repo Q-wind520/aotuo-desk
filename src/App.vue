@@ -139,7 +139,10 @@
               </span>
               <div class="txt link">
                 <div class="k">作业</div>
-                <input v-model="link" placeholder="粘贴作业链接，或从右侧浏览器取当前页" />
+                <input
+                  v-model="link"
+                  placeholder="粘贴作业链接，或输入：某某课程最近一次"
+                />
               </div>
               <span class="act" @click="useCurrentPage">取当前页</span>
             </div>
@@ -148,15 +151,15 @@
           <div class="startbar">
             <span class="mode">提交方式</span>
             <el-select v-model="mode" size="small" style="width: 118px">
-              <el-option label="答完确认" value="confirm" />
-              <el-option label="全自动" value="auto" />
-              <el-option label="混合" value="hybrid" />
+              <el-option label="自动提交" value="auto" />
+              <el-option label="提交前确认" value="confirm" />
             </el-select>
             <button class="start" :disabled="!ready" @click="start">开始</button>
           </div>
           <div class="hint error" v-if="needsLogin">当前浏览器停在登录页，请先扫码登录，再打开作业页</div>
           <div class="hint error" v-else-if="linkIssue">{{ linkIssue }}</div>
           <div class="hint" v-else-if="!ready">四项条件齐备后「开始」可用</div>
+          <div class="hint" v-if="targetIsFuzzy">实验性：AI 会从平台控制台自行寻找目标</div>
         </section>
 
         <aside class="inspector" v-if="!inspectorHidden">
@@ -170,7 +173,7 @@
             </div>
             <template v-else>
               <div class="panel-row"><span>状态</span><b>{{ selectedTaskStatus }}</b></div>
-              <div class="panel-row"><span>进度</span><b>{{ selectedTaskProgress }}</b></div>
+              <div class="panel-row"><span>步数</span><b>{{ selectedTaskProgress }}</b></div>
               <div class="logs" v-if="logs.length">
                 <div v-for="(line, i) in logs" :key="i" class="log-line">
                   <span class="log-step">{{ line.step }}</span>
@@ -179,6 +182,35 @@
                 </div>
               </div>
               <div class="panel-empty small" v-else>暂无日志</div>
+              <div class="panel-actions">
+                <el-button
+                  v-if="selectedTaskRawStatus === 'awaiting_confirm'"
+                  size="small"
+                  type="primary"
+                  @click="confirmSubmit"
+                >确认提交</el-button>
+                <el-button
+                  v-if="selectedTaskRawStatus === 'awaiting_confirm'"
+                  size="small"
+                  @click="cancelSubmit"
+                >取消提交</el-button>
+                <el-button
+                  v-if="selectedTaskRawStatus === 'running'"
+                  size="small"
+                  @click="pauseCurrentTask"
+                >暂停</el-button>
+                <el-button
+                  v-if="selectedTaskRawStatus === 'paused'"
+                  size="small"
+                  type="primary"
+                  @click="resumeCurrentTask"
+                >继续</el-button>
+                <el-button
+                  v-if="selectedTaskRawStatus !== 'completed' && selectedTaskRawStatus !== 'cancelled'"
+                  size="small"
+                  @click="abortCurrentTask"
+                >终止</el-button>
+              </div>
             </template>
           </div>
         </aside>
@@ -402,8 +434,8 @@
         <el-form-item label="最大并发">
           <el-input-number v-model="settings.concurrency" :min="1" :max="20" />
         </el-form-item>
-        <el-form-item label="演练模式">
-          <el-switch v-model="settings.dryRun" />
+        <el-form-item label="最大步数">
+          <el-input-number v-model="settings.maxAgentSteps" :min="10" :max="500" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -419,6 +451,7 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { backend } from "./lib/backend";
 import { accountNameError, canStart, PLATFORMS, type Platform } from "./lib/platforms";
 import { linkError, normalizeUrl } from "./lib/validate";
+import { resolveTaskTarget, type TaskTarget } from "./lib/target";
 import Icon from "./components/Icon.vue";
 import type { Task } from "./api";
 import pkg from "../package.json";
@@ -433,7 +466,8 @@ const selectedPlatform = ref("qingline");
 const selectedAccount = ref("");
 const accountQuery = ref("");
 const link = ref("");
-const mode = ref("confirm");
+const mode = ref("auto");
+const taskStartInfo = new Map<number, TaskTarget>();
 const selectedTask = ref<number | null>(null);
 const apiKeyReady = ref(false);
 const apiSummary = ref("");
@@ -506,6 +540,7 @@ const settings = reactive({
   visionModel: "deepseek-flash",
   concurrency: 3,
   dryRun: false,
+  maxAgentSteps: 120,
   theme: "system",
   supporter: false,
 });
@@ -530,9 +565,17 @@ const selectedTaskStatus = computed(() => {
   const task = tasks.value.find((t) => t.id === selectedTask.value);
   return task ? statusText(task.status) : "";
 });
+const selectedTaskRecord = computed(
+  () => tasks.value.find((t) => t.id === selectedTask.value) ?? null,
+);
+const selectedTaskRawStatus = computed(() => selectedTaskRecord.value?.status ?? "");
 const selectedTaskProgress = computed(() => {
-  const task = tasks.value.find((t) => t.id === selectedTask.value);
+  const task = selectedTaskRecord.value;
   return task ? `${task.progress}` : "";
+});
+const targetIsFuzzy = computed(() => {
+  if (!link.value.trim()) return false;
+  return resolveTaskTarget(link.value, platformById(selectedPlatform.value)).fuzzy;
 });
 const linkIssue = computed(() => linkError(link.value, platformById(selectedPlatform.value)));
 const needsLogin = computed(() => /\/(login|signin|passport)(\/|$|\?)/i.test(address.value));
@@ -884,26 +927,79 @@ async function start(): Promise<void> {
     return;
   }
   if (!ready.value) return;
-  const url = normalizeUrl(link.value);
+  const target = resolveTaskTarget(link.value, platformById(selectedPlatform.value));
+  if (!target.startUrl) {
+    ElMessage.error("该平台没有配置控制台地址");
+    return;
+  }
+  const raw = link.value.trim();
   let created: { id: number } | undefined;
   try {
     created = await (await backend()).createTask({
       account_id: selectedAccount.value,
-      url,
+      url: raw,
       mode: mode.value,
     });
     selectedTask.value = created.id;
+    taskStartInfo.set(created.id, target);
     collapsed.value = false;
     await (window as any).examConsole.startTask({
       id: created.id,
       account_id: selectedAccount.value,
-      url,
+      url: raw,
+      start_url: target.startUrl,
+      goal: target.goal,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     ElMessage.error(`启动失败：${message}`);
     if (created) await (await backend()).abortTask(created.id, message).catch(() => undefined);
   }
+  await loadTasks();
+}
+
+async function confirmSubmit(): Promise<void> {
+  if (!selectedTask.value) return;
+  await (await backend()).confirmTask(selectedTask.value);
+  await loadTasks();
+}
+
+async function cancelSubmit(): Promise<void> {
+  if (!selectedTask.value) return;
+  await (await backend()).cancelTask(selectedTask.value);
+  await loadTasks();
+}
+
+async function pauseCurrentTask(): Promise<void> {
+  if (!selectedTask.value) return;
+  await (await backend()).pauseTask(selectedTask.value);
+  await loadTasks();
+}
+
+async function abortCurrentTask(): Promise<void> {
+  if (!selectedTask.value) return;
+  await (await backend()).abortTask(selectedTask.value, "用户终止");
+  await loadTasks();
+}
+
+async function resumeCurrentTask(): Promise<void> {
+  const task = selectedTaskRecord.value;
+  if (!task) return;
+  const target =
+    taskStartInfo.get(task.id) ??
+    resolveTaskTarget(task.url, platformById(selectedPlatform.value));
+  if (!target.startUrl) {
+    ElMessage.error("该平台没有配置控制台地址");
+    return;
+  }
+  await (window as any).examConsole.startTask({
+    id: task.id,
+    account_id: task.account_id,
+    url: task.url,
+    start_url: target.startUrl,
+    goal: target.goal,
+    resume: true,
+  });
   await loadTasks();
 }
 
@@ -1253,6 +1349,7 @@ body {
 .ghost { background: transparent; border: 1px solid var(--border); color: var(--muted); border-radius: 8px; font-size: 12px; padding: 5px 10px; white-space: nowrap; }
 .inspector { flex: 1 1 320px; min-width: 260px; }
 .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.panel-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
 .panel-state { color: #0071e3; }
 .panel-empty { font-size: 12.5px; line-height: 1.8; color: var(--muted); }
